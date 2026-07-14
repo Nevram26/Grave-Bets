@@ -8,7 +8,13 @@ import { updateEnemies } from './enemies.js';
 import { updateProjectiles } from './projectiles.js';
 import { keys, setupInput } from './input.js';
 import { isBlockedByObstacle, tryMove } from './collision.js';
-import { generateRoom, applyRelicEffect, takeChestRelic, respinChestRelic } from './rooms.js';
+import {
+  generateRoom,
+  applyRelicEffect,
+  takeChestRelic,
+  respinChestRelic,
+  walkAwayChest,
+} from './rooms.js';
 import { renderMapUI, populateSaveSlots } from './ui.js';
 import { CHARACTERS } from './characters.js';
 import { buildCharCards, refreshLounge, hideAllScreens } from './ui-main.js';
@@ -424,6 +430,7 @@ document.getElementById('game-over-btn').addEventListener('click', () => {
 
 document.getElementById('chest-take-btn').addEventListener('click', takeChestRelic);
 document.getElementById('chest-respin-btn').addEventListener('click', respinChestRelic);
+document.getElementById('chest-walk-btn').addEventListener('click', walkAwayChest);
 
 document.getElementById('victory-btn').addEventListener('click', () => {
   if (loopId) { cancelAnimationFrame(loopId); loopId = null; }

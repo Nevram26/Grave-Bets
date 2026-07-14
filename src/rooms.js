@@ -4,6 +4,12 @@ import { updateUI, addLog } from './hud.js';
 import { FLOORS, ENEMY_TYPES, BOSS_REGISTRY, THEME_PALETTES } from './data.js';
 import { generateMapData } from './map.js';
 import { renderMapUI } from './ui.js';
+import {
+  getRespinQuote,
+  openChest,
+  resolveChest,
+  respinChest as rollChest,
+} from './chest-rules.js';
 
 export function applyRelicEffect(id) {
   const p = state.player;
@@ -13,10 +19,6 @@ export function applyRelicEffect(id) {
     case 'glass_cannon': p.stats.PWR += 2; p.maxHp = Math.max(1, p.maxHp - 1); p.hp = Math.min(p.hp, p.maxHp); break;
     case 'healing_pact': p.hp = Math.min(p.maxHp, p.hp + 3); break;
   }
-}
-
-export function pickRandomRelic() {
-  return { ...RELICS[Math.floor(Math.random() * RELICS.length)] };
 }
 
 export function generateRoom(type, nodeType = 'Normal') {
@@ -179,49 +181,59 @@ export function showChestPanel() {
     <span class="relic-name">${relic.name}</span>
     <span class="relic-desc">${relic.desc}</span>
   `;
-  const freeLeft = state.runFreeRespins;
-  if (freeLeft > 0) {
-    respinBtn.disabled = false;
-    costLabel.textContent = `Free re-spins left: ${freeLeft}`;
-  } else if (state.player.gold >= 10) {
-    respinBtn.disabled = false;
-    costLabel.textContent = 'Re-spin costs 10 Gold';
+
+  const quote = getRespinQuote(
+    state.chest,
+    RELICS,
+    state.runFreeRespins,
+    state.player.gold,
+  );
+  respinBtn.disabled = !quote.allowed;
+  if (quote.usesFree) {
+    costLabel.textContent = `Free re-spins left: ${state.runFreeRespins}`;
+  } else if (quote.reason === 'exhausted') {
+    costLabel.textContent = 'Every relic has been offered';
+  } else if (quote.reason === 'insufficient-gold') {
+    costLabel.textContent = `Need ${quote.cost} Gold to re-spin`;
   } else {
-    respinBtn.disabled = true;
-    costLabel.textContent = 'Not enough Gold to re-spin';
+    costLabel.textContent = `Next re-spin: ${quote.cost} Gold`;
   }
   panel.style.display = 'flex';
 }
 
 export function takeChestRelic() {
-  const chest = state.chest;
-  if (!chest || !chest.offeredRelic) return;
-  const relic = chest.offeredRelic;
+  const result = resolveChest(state.chest, 'take');
+  if (!result.ok) return;
+  state.chest = result.chest;
+  const relic = result.acceptedRelic;
   state.player.relics.push(relic.id);
   applyRelicEffect(relic.id);
   addLog(`Took ${relic.emoji} ${relic.name}!`, 'win');
-  chest.used = true;
   document.getElementById('chest-panel').style.display = 'none';
   updateUI();
 }
 
 export function respinChestRelic() {
-  const chest = state.chest;
-  if (!chest || chest.used) return;
-  const freeLeft = state.runFreeRespins;
-  if (freeLeft > 0) {
-    state.runFreeRespins = freeLeft - 1;
-  } else if (state.player.gold >= 10) {
-    state.player.gold -= 10;
-  } else {
-    return;
-  }
-  chest.offeredRelic = pickRandomRelic();
-  const relic = chest.offeredRelic;
-  state.player.relics.push(relic.id);
-  applyRelicEffect(relic.id);
-  addLog(`Re-spun! Got ${relic.emoji} ${relic.name}!`, 'win');
-  chest.used = true;
+  const result = rollChest({
+    chest: state.chest,
+    relics: RELICS,
+    freeRespins: state.runFreeRespins,
+    gold: state.player.gold,
+  });
+  if (!result.ok) return;
+  state.chest = result.chest;
+  state.runFreeRespins = result.freeRespins;
+  state.player.gold = result.gold;
+  addLog(`Re-spun for ${result.cost} Gold.`, 'info');
+  showChestPanel();
+  updateUI();
+}
+
+export function walkAwayChest() {
+  const result = resolveChest(state.chest, 'walk');
+  if (!result.ok) return;
+  state.chest = result.chest;
+  addLog('Walked away from the chest.', 'info');
   document.getElementById('chest-panel').style.display = 'none';
   updateUI();
 }
@@ -256,7 +268,7 @@ export function handleInteract() {
     const chest = state.chest;
     if (chest.used) { addLog('The vault is sealed.', 'info'); return true; }
     if (!chest.offeredRelic) {
-      chest.offeredRelic = pickRandomRelic();
+      state.chest = openChest(chest, RELICS);
     }
     showChestPanel();
     return true;
