@@ -29,6 +29,13 @@ resizeCanvas();
 
 setupInput();
 
+function reportSaveResult(result) {
+  if (!result.ok) {
+    addLog('Progress could not be saved. Browser storage may be unavailable.', 'lose');
+  }
+  return result.ok;
+}
+
 function updateTimers() {
   const p = state.player;
   const isMoving = p.vx !== 0 || p.vy !== 0;
@@ -198,7 +205,7 @@ function checkGameOver() {
     } else {
       display.textContent = `\u{1FADB} ${state.runSoulChips} Soul Chips this run`;
     }
-    saveData(state);
+    reportSaveResult(saveData(state));
     clearAllRuns();
     document.getElementById('game-over-screen').style.display = 'flex';
     return true;
@@ -332,11 +339,15 @@ function startGame(charId) {
 }
 
 const continueSlot = (slot) => {
-  if (loadRun(state, slot)) {
-    document.getElementById('executive-lounge-screen').style.display = 'none';
-    updateUI();
-    loop();
+  const result = loadRun(state, slot);
+  if (!result.ok) {
+    addLog('That save slot could not be loaded.', 'lose');
+    refreshLounge({ onContinueSlot: continueSlot });
+    return;
   }
+  document.getElementById('executive-lounge-screen').style.display = 'none';
+  updateUI();
+  loop();
 };
 
 document.getElementById('lounge-upgrades').addEventListener('click', (e) => {
@@ -378,13 +389,13 @@ document.getElementById('lounge-upgrades').addEventListener('click', (e) => {
       break;
     }
   }
-  saveData(state);
+  reportSaveResult(saveData(state));
   buildCharCards({ onSelectChar: (id) => startGame(id) });
   refreshLounge({ onContinueSlot: continueSlot });
 });
 
 document.getElementById('hit-floor-btn').addEventListener('click', () => {
-  saveData(state);
+  reportSaveResult(saveData(state));
   buildCharCards({ onSelectChar: (id) => startGame(id) });
   document.getElementById('executive-lounge-screen').style.display = 'none';
   document.getElementById('character-select-screen').style.display = 'flex';
@@ -412,7 +423,7 @@ document.getElementById('pause-quit-btn').addEventListener('click', () => {
   const cashChips = Math.floor(state.player.gold / 10);
   state.meta.soulChips += cashChips;
   state.runSoulChips = 0;
-  saveData(state);
+  reportSaveResult(saveData(state));
   clearAllRuns();
   hideAllScreens();
   buildCharCards({ onSelectChar: (id) => startGame(id) });
@@ -440,7 +451,10 @@ document.getElementById('victory-btn').addEventListener('click', () => {
   document.getElementById('executive-lounge-screen').style.display = 'flex';
 });
 
-loadData(state);
+const initialLoad = loadData(state);
+if (!initialLoad.ok) {
+  console.warn('Using fresh meta progression because the stored save was invalid.');
+}
 buildCharCards({ onSelectChar: (id) => startGame(id) });
 refreshLounge({ onContinueSlot: continueSlot });
 document.getElementById('executive-lounge-screen').style.display = 'flex';

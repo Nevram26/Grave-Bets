@@ -91,7 +91,10 @@ export function defeatBoss(state) {
     } else {
       display.textContent = `\u{1FADB} ${state.runSoulChips} Soul Chips this run`;
     }
-    saveData(state);
+    const saveResult = saveData(state);
+    if (!saveResult.ok) {
+      addLog('Victory recorded, but permanent progress could not be saved.', 'lose');
+    }
     clearAllRuns();
     document.getElementById('victory-screen').style.display = 'flex';
   }
