@@ -295,6 +295,18 @@ canvas {
   box-shadow: none;
 }
 
+.chest-btn.walk-btn {
+  background: #020d11;
+  border-color: #6b7280;
+  color: #d1d5db;
+}
+
+.chest-btn.walk-btn:hover {
+  background: #1f2937;
+  border-color: #9ca3af;
+  color: #fff;
+}
+
 .chest-respin-cost {
   color: #9ca3af;
   font-size: 12px;

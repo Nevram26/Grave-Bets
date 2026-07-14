@@ -1,4 +1,5 @@
-export const state = {
+export function createInitialState() {
+  return {
   world: {
     width: 3000,
     height: 3000,
@@ -154,4 +155,7 @@ export const state = {
       startWithRelic: false,
     },
   },
-};
+  };
+}
+
+export const state = createInitialState();

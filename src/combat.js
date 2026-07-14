@@ -1,37 +1,50 @@
 import { getSuitMultiplier, applyStatus } from './suits.js';
 import { updateUI, addLog } from './hud.js';
-import { saveData, clearAllRuns } from './storage.js';
+import { settleRun } from './storage.js';
+import { applyDamage, resolveBlackjack } from './combat-rules.js';
 
 export function procRoxanneBlackjack(state, logBust = true) {
   const p = state.player;
   const qs = p.quirkState;
-  if (!qs.blackjack) qs.blackjack = 0;
-  let gain = Math.ceil(Math.random() * 10);
-  if (qs.roxanneDoubleDown > 0) gain *= 2;
-  qs.blackjack += gain;
-  if (qs.blackjack >= 21) {
-    qs.blackjack = 0;
-    for (const ex of state.enemies) {
-      if (Math.hypot(ex.x - p.x, ex.y - p.y) < 200) {
-        ex.hp -= 3;
-        state.visualEffects.push({ x: ex.x, y: ex.y, radius: 10, alpha: 0.9 });
-        if (ex.hp <= 0) {
-          state.player.gold += Math.floor(Math.random() * 11) + 5;
-          const eidx = state.enemies.indexOf(ex);
-          if (eidx !== -1) state.enemies.splice(eidx, 1);
-        }
+  const gainMultiplier = qs.roxanneDoubleDown > 0 ? 2 : 1;
+  const gain = Math.ceil(Math.random() * 10) * gainMultiplier;
+  const result = resolveBlackjack((qs.blackjack || 0) + gain);
+  qs.blackjack = result.total;
+
+  if (result.outcome === 'blackjack') {
+    for (const enemy of [...state.enemies]) {
+      if (Math.hypot(enemy.x - p.x, enemy.y - p.y) >= 200) continue;
+      enemy.hp -= 3;
+      state.visualEffects.push({
+        x: enemy.x,
+        y: enemy.y,
+        radius: 10,
+        alpha: 0.9,
+      });
+      if (enemy.hp <= 0) {
+        state.player.gold += Math.floor(Math.random() * 11) + 5;
+        const index = state.enemies.indexOf(enemy);
+        if (index !== -1) state.enemies.splice(index, 1);
       }
     }
     updateUI();
-  } else if (qs.blackjack > 21) {
-    qs.blackjack = 0;
+  } else if (result.outcome === 'bust') {
     qs.bustTimer = 180;
     if (logBust) addLog('BLACKJACK BUST! Silenced for 3s.', 'lose');
   }
 }
 
 export function meleeKill(target, state, dmg, msg) {
-  if (target === state.boss) { defeatBoss(state); return; }
+  if (target === state.boss) {
+    const result = applyDamage(target.hp, dmg);
+    target.hp = result.hp;
+    if (result.killed) {
+      defeatBoss(state);
+    } else {
+      addLog(`\uD83D\uDCA5 ${msg} Boss HP: ${target.hp}/${target.maxHp}`, 'info');
+    }
+    return;
+  }
   if (target.isBossPart) {
     state.boss.hp -= dmg;
     addLog(`\u{1F5E1}\uFE0F Sister HP: ${state.boss.hp}/${state.boss.maxHp}`, 'info');
@@ -70,7 +83,6 @@ export function defeatBoss(state) {
   } else {
     const cashChips = Math.floor(state.player.gold / 10);
     state.runSoulChips += cashChips;
-    state.meta.soulChips += state.runSoulChips;
     state.gameState = 'victory';
     const display = document.getElementById('victory-cash-out-display');
     if (cashChips > 0 || state.runSoulChips > 0) {
@@ -78,8 +90,10 @@ export function defeatBoss(state) {
     } else {
       display.textContent = `\u{1FADB} ${state.runSoulChips} Soul Chips this run`;
     }
-    saveData(state);
-    clearAllRuns();
+    const settlement = settleRun(state, state.runSoulChips);
+    if (!settlement.ok) {
+      addLog('Victory recorded, but the payout could not be settled safely.', 'lose');
+    }
     document.getElementById('victory-screen').style.display = 'flex';
   }
 }

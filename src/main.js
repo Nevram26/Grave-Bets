@@ -3,18 +3,25 @@ import { processProjectileHit, defeatBoss } from './combat.js';
 import { generateMapData } from './map.js';
 import { updateUI, addLog } from './hud.js';
 import { draw, resizeCanvas } from './render.js';
+import { createFixedStepper } from './fixed-step.js';
 import { updateCamera } from './camera.js';
 import { updateEnemies } from './enemies.js';
 import { updateProjectiles } from './projectiles.js';
 import { keys, setupInput } from './input.js';
 import { isBlockedByObstacle, tryMove } from './collision.js';
-import { generateRoom, applyRelicEffect, takeChestRelic, respinChestRelic } from './rooms.js';
+import {
+  generateRoom,
+  applyRelicEffect,
+  takeChestRelic,
+  respinChestRelic,
+  walkAwayChest,
+} from './rooms.js';
 import { renderMapUI, populateSaveSlots } from './ui.js';
 import { CHARACTERS } from './characters.js';
 import { buildCharCards, refreshLounge, hideAllScreens } from './ui-main.js';
 import { RELICS } from './relics.js';
 import { tickStatusEffects, getSuitMultiplier } from './suits.js';
-import { loadData, saveData, loadRun, clearAllRuns } from './storage.js';
+import { loadData, saveData, loadRun, settleRun } from './storage.js';
 
 const canvas = document.getElementById('gameCanvas');
 
@@ -22,6 +29,13 @@ window.addEventListener('resize', resizeCanvas);
 resizeCanvas();
 
 setupInput();
+
+function reportSaveResult(result) {
+  if (!result.ok) {
+    addLog('Progress could not be saved. Browser storage may be unavailable.', 'lose');
+  }
+  return result.ok;
+}
 
 function updateTimers() {
   const p = state.player;
@@ -185,15 +199,13 @@ function checkGameOver() {
     state.gameState = 'gameover';
     const cashChips = Math.floor(p.gold / 10);
     state.runSoulChips += cashChips;
-    state.meta.soulChips += state.runSoulChips;
     const display = document.getElementById('cash-out-display');
     if (cashChips > 0 || state.runSoulChips > 0) {
       display.textContent = `Cashed out ${p.gold} Gold for ${cashChips} Chips! Total this run: ${state.runSoulChips} \u{1FADB}`;
     } else {
       display.textContent = `\u{1FADB} ${state.runSoulChips} Soul Chips this run`;
     }
-    saveData(state);
-    clearAllRuns();
+    reportSaveResult(settleRun(state, state.runSoulChips));
     document.getElementById('game-over-screen').style.display = 'flex';
     return true;
   }
@@ -250,10 +262,16 @@ function update() {
 }
 
 let loopId = null;
+const simulation = createFixedStepper(update);
 
-function loop() {
-  update();
+function loop(timestamp) {
+  simulation.advance(timestamp);
   draw();
+  loopId = requestAnimationFrame(loop);
+}
+
+function startLoop() {
+  simulation.reset();
   loopId = requestAnimationFrame(loop);
 }
 
@@ -322,15 +340,19 @@ function startGame(charId) {
   addLog(`[E] ${char.activeName}: ${char.activeDesc}`, 'info');
 
   updateUI();
-  loop();
+  startLoop();
 }
 
 const continueSlot = (slot) => {
-  if (loadRun(state, slot)) {
-    document.getElementById('executive-lounge-screen').style.display = 'none';
-    updateUI();
-    loop();
+  const result = loadRun(state, slot);
+  if (!result.ok) {
+    addLog('That save slot could not be loaded.', 'lose');
+    refreshLounge({ onContinueSlot: continueSlot });
+    return result;
   }
+  updateUI();
+  startLoop();
+  return result;
 };
 
 document.getElementById('lounge-upgrades').addEventListener('click', (e) => {
@@ -372,13 +394,13 @@ document.getElementById('lounge-upgrades').addEventListener('click', (e) => {
       break;
     }
   }
-  saveData(state);
+  reportSaveResult(saveData(state));
   buildCharCards({ onSelectChar: (id) => startGame(id) });
   refreshLounge({ onContinueSlot: continueSlot });
 });
 
 document.getElementById('hit-floor-btn').addEventListener('click', () => {
-  saveData(state);
+  reportSaveResult(saveData(state));
   buildCharCards({ onSelectChar: (id) => startGame(id) });
   document.getElementById('executive-lounge-screen').style.display = 'none';
   document.getElementById('character-select-screen').style.display = 'flex';
@@ -401,13 +423,15 @@ document.getElementById('pause-save-btn').addEventListener('click', () => {
 });
 
 document.getElementById('pause-quit-btn').addEventListener('click', () => {
+  const cashChips = Math.floor(state.player.gold / 10);
+  const settlement = settleRun(state, cashChips);
+  if (!settlement.ok) {
+    reportSaveResult(settlement);
+    return;
+  }
   if (loopId) { cancelAnimationFrame(loopId); loopId = null; }
   state.isPaused = false;
-  const cashChips = Math.floor(state.player.gold / 10);
-  state.meta.soulChips += cashChips;
   state.runSoulChips = 0;
-  saveData(state);
-  clearAllRuns();
   hideAllScreens();
   buildCharCards({ onSelectChar: (id) => startGame(id) });
   refreshLounge({ onContinueSlot: continueSlot });
@@ -424,6 +448,7 @@ document.getElementById('game-over-btn').addEventListener('click', () => {
 
 document.getElementById('chest-take-btn').addEventListener('click', takeChestRelic);
 document.getElementById('chest-respin-btn').addEventListener('click', respinChestRelic);
+document.getElementById('chest-walk-btn').addEventListener('click', walkAwayChest);
 
 document.getElementById('victory-btn').addEventListener('click', () => {
   if (loopId) { cancelAnimationFrame(loopId); loopId = null; }
@@ -433,7 +458,10 @@ document.getElementById('victory-btn').addEventListener('click', () => {
   document.getElementById('executive-lounge-screen').style.display = 'flex';
 });
 
-loadData(state);
+const initialLoad = loadData(state);
+if (!initialLoad.ok) {
+  console.warn('Using fresh meta progression because the stored save was invalid.');
+}
 buildCharCards({ onSelectChar: (id) => startGame(id) });
 refreshLounge({ onContinueSlot: continueSlot });
 document.getElementById('executive-lounge-screen').style.display = 'flex';

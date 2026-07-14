@@ -1,6 +1,7 @@
 import { state } from './state.js';
 import { generateRoom } from './rooms.js';
 import { saveRun } from './storage.js';
+import { addLog } from './hud.js';
 
 const NODE_ICONS = {
   Normal: '\u2694\uFE0F',
@@ -19,7 +20,12 @@ export function populateSaveSlots(containerId) {
     btn.className = 'save-slot-btn';
     btn.textContent = `Slot ${i + 1}`;
     btn.addEventListener('click', () => {
-      saveRun(state, i);
+      const result = saveRun(state, i);
+      if (!result.ok) {
+        addLog('Save failed. Browser storage may be unavailable.', 'lose');
+        btn.textContent = `Slot ${i + 1} - Save failed`;
+        return;
+      }
       location.reload();
     });
     container.appendChild(btn);
