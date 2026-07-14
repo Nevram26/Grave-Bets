@@ -168,6 +168,8 @@ Version-0 records are copied into a version-1 normalized structure. Missing valu
 
 Migration must tolerate absent arrays, nested objects, and optional boss/chest data. The upgraded record is written the next time the game saves; loading alone does not need to mutate storage.
 
+For a version-0 unresolved chest with an existing offer, migration initializes `seenRelicIds` with that offer's ID and initializes `paidRespinCount` to zero. For a cleared, non-final boss node with no stored boss or elevator, migration reconstructs the standard center-room elevator. Version-0 fields that were never stored and cannot be reconstructed safely use conservative defaults; migration must not invent obstacles, spent free re-spins, or transient boss hazards.
+
 ### Failure Handling
 
 Storage operations return explicit success or failure results.
@@ -233,12 +235,12 @@ Run the browser game and verify:
 
 ## Acceptance Criteria
 
-- No Godot project, source, resource, import, UID, editor-cache, or icon artifact remains tracked or present in the repository.
+- No Godot project, source, resource, import, UID, editor-cache, or icon artifact remains tracked or present in the current tree; historical commits remain unchanged.
 - No browser source file is removed as part of the Godot cleanup.
 - All JavaScript modules pass syntax checks.
 - All automated tests pass.
-- Existing unversioned meta and active-run saves migrate successfully.
-- A resumed run restores obstacles, elevator, boss mechanics, chest wager state, and free re-spins.
+- Existing unversioned meta and active-run saves migrate without crashing and preserve every field they originally recorded.
+- A resumed version-1 run restores obstacles, elevator, boss mechanics, chest wager state, and free re-spins.
 - Melee boss damage and Roxanne blackjack follow the rules in this document.
 - Game simulation speed no longer scales with display refresh rate.
 - Sunk-Cost Chest costs escalate correctly and relics apply only when accepted.
