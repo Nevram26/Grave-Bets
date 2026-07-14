@@ -3,6 +3,7 @@ import { processProjectileHit, defeatBoss } from './combat.js';
 import { generateMapData } from './map.js';
 import { updateUI, addLog } from './hud.js';
 import { draw, resizeCanvas } from './render.js';
+import { createFixedStepper } from './fixed-step.js';
 import { updateCamera } from './camera.js';
 import { updateEnemies } from './enemies.js';
 import { updateProjectiles } from './projectiles.js';
@@ -263,10 +264,16 @@ function update() {
 }
 
 let loopId = null;
+const simulation = createFixedStepper(update);
 
-function loop() {
-  update();
+function loop(timestamp) {
+  simulation.advance(timestamp);
   draw();
+  loopId = requestAnimationFrame(loop);
+}
+
+function startLoop() {
+  simulation.reset();
   loopId = requestAnimationFrame(loop);
 }
 
@@ -335,7 +342,7 @@ function startGame(charId) {
   addLog(`[E] ${char.activeName}: ${char.activeDesc}`, 'info');
 
   updateUI();
-  loop();
+  startLoop();
 }
 
 const continueSlot = (slot) => {
@@ -347,7 +354,7 @@ const continueSlot = (slot) => {
   }
   document.getElementById('executive-lounge-screen').style.display = 'none';
   updateUI();
-  loop();
+  startLoop();
 };
 
 document.getElementById('lounge-upgrades').addEventListener('click', (e) => {
