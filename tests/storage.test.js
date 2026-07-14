@@ -10,6 +10,7 @@ class MemoryStorage {
     for (const [key, value] of Object.entries(entries)) {
       this.#items.set(String(key), String(value));
     }
+    this.failGetKeyOnce = null;
     this.failSetKey = null;
     this.failRemoveKeyOnce = null;
     this.setCounts = new Map();
@@ -24,7 +25,12 @@ class MemoryStorage {
   }
 
   getItem(key) {
-    const value = this.#items.get(String(key));
+    const normalizedKey = String(key);
+    if (normalizedKey === this.failGetKeyOnce) {
+      this.failGetKeyOnce = null;
+      throw new Error(`get failed for ${normalizedKey}`);
+    }
+    const value = this.#items.get(normalizedKey);
     return value === undefined ? null : value;
   }
 
@@ -178,4 +184,27 @@ test('future meta schema is preserved and write blocking ends after a compatible
     assert.equal(storage.setCounts.get(META_KEY), 1);
   }));
   assert.equal(warnings.length, 2);
+});
+
+test('failed reload preserves an existing future-schema write block', () => {
+  const futureRaw = '{"schemaVersion":9,"soulChips":777,"future":{"exact":true}}';
+  const storage = new MemoryStorage({ [META_KEY]: futureRaw });
+  const state = createInitialState();
+
+  const { warnings } = captureWarnings(() => withStorage(storage, () => {
+    const futureLoad = storageAdapter.loadData(state);
+    assert.equal(futureLoad.ok, false);
+
+    storage.failGetKeyOnce = META_KEY;
+    const failedReload = storageAdapter.loadData(state);
+    assert.equal(failedReload.ok, false);
+
+    storage.setCounts.clear();
+    state.meta.soulChips = 42;
+    const blockedSave = storageAdapter.saveData(state);
+    assert.equal(blockedSave.ok, false);
+    assert.equal(storage.setCounts.get(META_KEY), undefined);
+    assert.equal(storage.getItem(META_KEY), futureRaw);
+  }));
+  assert.equal(warnings.length, 3);
 });

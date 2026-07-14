@@ -42,7 +42,6 @@ export function saveData(state) {
 }
 
 export function loadData(state) {
-  metaWriteBlockedStates.delete(state);
   try {
     const raw = localStorage.getItem(META_KEY);
     const parsed = raw ? JSON.parse(raw) : null;
@@ -57,6 +56,7 @@ export function loadData(state) {
       return failure('Failed to load meta data:', error);
     }
     const meta = raw ? normalizeMeta(parsed) : createMetaDefaults();
+    metaWriteBlockedStates.delete(state);
     state.meta = meta;
     return success(meta);
   } catch (error) {
