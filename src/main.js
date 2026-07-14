@@ -21,7 +21,7 @@ import { CHARACTERS } from './characters.js';
 import { buildCharCards, refreshLounge, hideAllScreens } from './ui-main.js';
 import { RELICS } from './relics.js';
 import { tickStatusEffects, getSuitMultiplier } from './suits.js';
-import { loadData, saveData, loadRun, clearAllRuns } from './storage.js';
+import { loadData, saveData, loadRun, settleRun } from './storage.js';
 
 const canvas = document.getElementById('gameCanvas');
 
@@ -199,15 +199,13 @@ function checkGameOver() {
     state.gameState = 'gameover';
     const cashChips = Math.floor(p.gold / 10);
     state.runSoulChips += cashChips;
-    state.meta.soulChips += state.runSoulChips;
     const display = document.getElementById('cash-out-display');
     if (cashChips > 0 || state.runSoulChips > 0) {
       display.textContent = `Cashed out ${p.gold} Gold for ${cashChips} Chips! Total this run: ${state.runSoulChips} \u{1FADB}`;
     } else {
       display.textContent = `\u{1FADB} ${state.runSoulChips} Soul Chips this run`;
     }
-    reportSaveResult(saveData(state));
-    clearAllRuns();
+    reportSaveResult(settleRun(state, state.runSoulChips));
     document.getElementById('game-over-screen').style.display = 'flex';
     return true;
   }
@@ -350,11 +348,11 @@ const continueSlot = (slot) => {
   if (!result.ok) {
     addLog('That save slot could not be loaded.', 'lose');
     refreshLounge({ onContinueSlot: continueSlot });
-    return;
+    return result;
   }
-  document.getElementById('executive-lounge-screen').style.display = 'none';
   updateUI();
   startLoop();
+  return result;
 };
 
 document.getElementById('lounge-upgrades').addEventListener('click', (e) => {
@@ -425,13 +423,15 @@ document.getElementById('pause-save-btn').addEventListener('click', () => {
 });
 
 document.getElementById('pause-quit-btn').addEventListener('click', () => {
+  const cashChips = Math.floor(state.player.gold / 10);
+  const settlement = settleRun(state, cashChips);
+  if (!settlement.ok) {
+    reportSaveResult(settlement);
+    return;
+  }
   if (loopId) { cancelAnimationFrame(loopId); loopId = null; }
   state.isPaused = false;
-  const cashChips = Math.floor(state.player.gold / 10);
-  state.meta.soulChips += cashChips;
   state.runSoulChips = 0;
-  reportSaveResult(saveData(state));
-  clearAllRuns();
   hideAllScreens();
   buildCharCards({ onSelectChar: (id) => startGame(id) });
   refreshLounge({ onContinueSlot: continueSlot });

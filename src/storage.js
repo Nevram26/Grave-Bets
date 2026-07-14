@@ -1,4 +1,5 @@
 import {
+  SAVE_SCHEMA_VERSION,
   createMetaDefaults,
   createRunSnapshot,
   normalizeMeta,
@@ -8,6 +9,7 @@ import {
 
 const META_KEY = 'graveBetsSave';
 const RUN_PREFIX = 'graveBetsRun';
+const metaWriteBlockedStates = new WeakSet();
 
 function success(value) {
   return { ok: true, value };
@@ -23,6 +25,12 @@ function snapshotKey(slot) {
 }
 
 export function saveData(state) {
+  if (metaWriteBlockedStates.has(state)) {
+    return failure(
+      'Refusing to overwrite meta data from a newer schema:',
+      new RangeError('meta writes are blocked for this state'),
+    );
+  }
   try {
     const normalized = normalizeMeta(state.meta);
     localStorage.setItem(META_KEY, JSON.stringify(normalized));
@@ -34,9 +42,21 @@ export function saveData(state) {
 }
 
 export function loadData(state) {
+  metaWriteBlockedStates.delete(state);
   try {
     const raw = localStorage.getItem(META_KEY);
-    const meta = raw ? normalizeMeta(JSON.parse(raw)) : createMetaDefaults();
+    const parsed = raw ? JSON.parse(raw) : null;
+    if (parsed
+        && typeof parsed === 'object'
+        && !Array.isArray(parsed)
+        && Number.isInteger(parsed.schemaVersion)
+        && parsed.schemaVersion > SAVE_SCHEMA_VERSION) {
+      const error = new RangeError(`unsupported meta schema version ${parsed.schemaVersion}`);
+      state.meta = createMetaDefaults();
+      metaWriteBlockedStates.add(state);
+      return failure('Failed to load meta data:', error);
+    }
+    const meta = raw ? normalizeMeta(parsed) : createMetaDefaults();
     state.meta = meta;
     return success(meta);
   } catch (error) {
@@ -102,4 +122,63 @@ export function clearAllRuns() {
   for (let slot = 0; slot < 3; slot++) results.push(clearRun(slot));
   const failed = results.find((result) => !result.ok);
   return failed || success(null);
+}
+
+function readRunRecords() {
+  const records = [];
+  for (let slot = 0; slot < 3; slot++) {
+    records.push(localStorage.getItem(snapshotKey(slot)));
+  }
+  return records;
+}
+
+function restoreRunRecords(records) {
+  const errors = [];
+  for (let slot = 0; slot < records.length; slot++) {
+    try {
+      const raw = records[slot];
+      if (raw === null) localStorage.removeItem(snapshotKey(slot));
+      else localStorage.setItem(snapshotKey(slot), raw);
+    } catch (error) {
+      errors.push(error);
+    }
+  }
+  return errors.length === 0
+    ? success(null)
+    : failure('Failed to restore run checkpoints after settlement failure:', errors);
+}
+
+export function settleRun(state, payout) {
+  let previousMeta;
+  let runRecords;
+  try {
+    previousMeta = normalizeMeta(state.meta);
+    if (!Number.isFinite(payout) || payout < 0) {
+      throw new RangeError('run payout must be a non-negative number');
+    }
+    runRecords = readRunRecords();
+  } catch (error) {
+    return failure('Failed to prepare run settlement:', error);
+  }
+
+  state.meta = {
+    ...previousMeta,
+    soulChips: previousMeta.soulChips + payout,
+  };
+  const saveResult = saveData(state);
+  if (!saveResult.ok) {
+    state.meta = previousMeta;
+    return { ...saveResult, stage: 'meta-save' };
+  }
+
+  const clearResult = clearAllRuns();
+  if (clearResult.ok) return success(state.meta);
+
+  state.meta = previousMeta;
+  const rollbackResult = saveData(state);
+  const restoreResult = restoreRunRecords(runRecords);
+  const errors = [clearResult.error];
+  if (!rollbackResult.ok) errors.push(rollbackResult.error);
+  if (!restoreResult.ok) errors.push(restoreResult.error);
+  return failure('Failed to clear run checkpoints; settlement was rolled back:', errors);
 }

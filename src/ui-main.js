@@ -2,6 +2,14 @@ import { state } from './state.js';
 import { CHARACTERS } from './characters.js';
 import { clearRun, getRunInfo } from './storage.js';
 
+export function continueFromLounge(slot, onContinueSlot) {
+  if (!onContinueSlot) {
+    return { ok: false, error: new Error('Continue handler is unavailable') };
+  }
+  const result = onContinueSlot(slot);
+  if (result?.ok) hideAllScreens();
+  return result;
+}
 
 export function buildCharCards({ onSelectChar }) {
   const container = document.getElementById('char-cards');
@@ -87,8 +95,7 @@ export function refreshLounge(opts = {}) {
           <button class="slot-delete" data-slot="${i}">Delete</button>
         </div>`;
       slotDiv.querySelector('.slot-continue').addEventListener('click', () => {
-        hideAllScreens();
-        if (onContinueSlot) onContinueSlot(i);
+        continueFromLounge(i, onContinueSlot);
       });
       slotDiv.querySelector('.slot-delete').addEventListener('click', () => {
         if (confirm(`Delete save in Slot ${i + 1}?`)) {

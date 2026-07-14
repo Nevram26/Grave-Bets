@@ -1,6 +1,6 @@
 import { getSuitMultiplier, applyStatus } from './suits.js';
 import { updateUI, addLog } from './hud.js';
-import { saveData, clearAllRuns } from './storage.js';
+import { settleRun } from './storage.js';
 import { applyDamage, resolveBlackjack } from './combat-rules.js';
 
 export function procRoxanneBlackjack(state, logBust = true) {
@@ -83,7 +83,6 @@ export function defeatBoss(state) {
   } else {
     const cashChips = Math.floor(state.player.gold / 10);
     state.runSoulChips += cashChips;
-    state.meta.soulChips += state.runSoulChips;
     state.gameState = 'victory';
     const display = document.getElementById('victory-cash-out-display');
     if (cashChips > 0 || state.runSoulChips > 0) {
@@ -91,11 +90,10 @@ export function defeatBoss(state) {
     } else {
       display.textContent = `\u{1FADB} ${state.runSoulChips} Soul Chips this run`;
     }
-    const saveResult = saveData(state);
-    if (!saveResult.ok) {
-      addLog('Victory recorded, but permanent progress could not be saved.', 'lose');
+    const settlement = settleRun(state, state.runSoulChips);
+    if (!settlement.ok) {
+      addLog('Victory recorded, but the payout could not be settled safely.', 'lose');
     }
-    clearAllRuns();
     document.getElementById('victory-screen').style.display = 'flex';
   }
 }

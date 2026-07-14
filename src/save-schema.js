@@ -89,6 +89,8 @@ export function createRunSnapshot(state, now = Date.now()) {
       invulnerable: state.player.invulnerable,
       dashCooldown: state.player.dashCooldown,
       dashTimer: state.player.dashTimer,
+      dashVx: state.player.dashVx,
+      dashVy: state.player.dashVy,
       dashGhosts: [],
     },
     boss: entitySnapshot(state.boss),

@@ -30,6 +30,9 @@ test('version 1 snapshot round-trips resumable state', () => {
   };
   source.runFreeRespins = 1;
   source.totalEncounters = 7;
+  source.player.dashTimer = 6;
+  source.player.dashVx = 12;
+  source.player.dashVy = -9;
 
   const snapshot = createRunSnapshot(source, 1234);
   const restored = createInitialState();
@@ -43,6 +46,22 @@ test('version 1 snapshot round-trips resumable state', () => {
   assert.equal(restored.chest.paidRespinCount, 2);
   assert.equal(restored.runFreeRespins, 1);
   assert.equal(restored.totalEncounters, 7);
+  assert.equal(restored.player.dashTimer, 6);
+  assert.equal(restored.player.dashVx, 12);
+  assert.equal(restored.player.dashVy, -9);
+});
+
+test('legacy active dash without velocity normalizes to a zero vector', () => {
+  const legacy = createRunSnapshot(createInitialState(), 10);
+  legacy.player.dashTimer = 6;
+  delete legacy.player.dashVx;
+  delete legacy.player.dashVy;
+
+  const normalized = normalizeRunSnapshot(legacy);
+
+  assert.equal(normalized.player.dashTimer, 6);
+  assert.equal(normalized.player.dashVx, 0);
+  assert.equal(normalized.player.dashVy, 0);
 });
 
 test('unversioned meta save preserves progress', () => {
