@@ -2,6 +2,7 @@ import { state } from './state.js';
 import { generateRoom } from './rooms.js';
 import { saveRun } from './storage.js';
 import { addLog } from './hud.js';
+import { canTravelToNode } from './map-rules.js';
 
 const NODE_ICONS = {
   Normal: '\u2694\uFE0F',
@@ -167,7 +168,7 @@ export function onNodeClick(e) {
   if (isNaN(index)) return;
 
   const mapData = state.mapData;
-  if (!mapData.reachable.includes(index)) return;
+  if (!canTravelToNode(state, index)) return;
 
   const node = mapData.nodes[index];
   if (!mapData.visited) mapData.visited = {};

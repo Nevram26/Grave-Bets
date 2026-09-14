@@ -1,4 +1,5 @@
 import { createInitialState } from './state.js';
+import { normalizeCharacterUnlockIds } from './progression-rules.js';
 
 export const SAVE_SCHEMA_VERSION = 1;
 
@@ -48,7 +49,7 @@ export function normalizeMeta(raw) {
     schemaVersion: SAVE_SCHEMA_VERSION,
     soulChips: Math.max(0, numberOr(raw.soulChips, defaults.soulChips)),
     unlockedCharacters: Array.isArray(raw.unlockedCharacters)
-      ? raw.unlockedCharacters.filter((id) => typeof id === 'string')
+      ? normalizeCharacterUnlockIds(raw.unlockedCharacters.filter((id) => typeof id === 'string'))
       : [...defaults.unlockedCharacters],
     upgrades: {
       startingGold: Math.max(0, numberOr(upgrades.startingGold, defaults.upgrades.startingGold)),
@@ -108,6 +109,7 @@ export function createRunSnapshot(state, now = Date.now()) {
     corridors: clone(state.corridors),
     mapData: clone(state.mapData),
     currentFloor: state.currentFloor,
+    nextEnemyId: state.nextEnemyId,
     currentNodeIndex: state.currentNodeIndex,
     currentNodeType: state.currentNodeType,
     roomType: state.roomType,
@@ -167,6 +169,13 @@ export function normalizeRunSnapshot(raw) {
   const playerStats = isRecord(raw.player.stats) ? raw.player.stats : {};
   const bossState = isRecord(raw.bossState) ? raw.bossState : {};
   const currentFloor = integerOr(raw.currentFloor, base.currentFloor);
+  let nextEnemyId = integerOr(raw.nextEnemyId, base.nextEnemyId);
+  const enemies = raw.enemies.map(normalizeEntity).filter(Boolean).map((enemy) => {
+    if (typeof enemy.id === 'string' && enemy.id.length > 0) return enemy;
+    const id = `enemy-${nextEnemyId}`;
+    nextEnemyId += 1;
+    return { ...enemy, id };
+  });
   let elevator = Object.hasOwn(raw, 'elevator') ? clone(raw.elevator) : null;
   if (version === 0
       && elevator === null
@@ -194,7 +203,7 @@ export function normalizeRunSnapshot(raw) {
       dashGhosts: [],
     },
     boss: normalizeEntity(raw.boss),
-    enemies: raw.enemies.map(normalizeEntity).filter(Boolean),
+    enemies,
     enemyProjectiles: Array.isArray(raw.enemyProjectiles)
       ? clone(raw.enemyProjectiles)
       : [],
@@ -229,6 +238,7 @@ export function normalizeRunSnapshot(raw) {
         : [],
     },
     currentFloor,
+    nextEnemyId,
     currentNodeIndex: Number.isInteger(raw.currentNodeIndex)
       ? raw.currentNodeIndex
       : base.currentNodeIndex,
@@ -262,6 +272,7 @@ export function restoreRunSnapshot(state, snapshot) {
   state.corridors = clone(snap.corridors);
   state.mapData = clone(snap.mapData);
   state.currentFloor = snap.currentFloor;
+  state.nextEnemyId = snap.nextEnemyId;
   state.currentNodeIndex = snap.currentNodeIndex;
   state.currentNodeType = snap.currentNodeType;
   state.roomType = snap.roomType;

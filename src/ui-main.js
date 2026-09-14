@@ -46,7 +46,7 @@ export function refreshLounge(opts = {}) {
     btn.classList.remove('owned');
     switch (upgrade) {
       case 'unlock_val': {
-        if (state.meta.unlockedCharacters.includes('val')) { btn.disabled = true; btn.classList.add('owned'); btn.textContent = '\u2713 Lady Val — OWNED'; }
+        if (state.meta.unlockedCharacters.includes('valerie')) { btn.disabled = true; btn.classList.add('owned'); btn.textContent = '\u2713 Lady Val — OWNED'; }
         else btn.disabled = state.meta.soulChips < 50;
         break;
       }

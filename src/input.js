@@ -5,6 +5,7 @@ import { CHARACTERS } from './characters.js';
 import { addLog } from './hud.js';
 import { applyStatus, removeStatus, getSuitMultiplier, hasStatus } from './suits.js';
 import { meleeKill } from './combat.js';
+import { canUseGameplayAction } from './input-rules.js';
 
 const canvas = document.getElementById('gameCanvas');
 
@@ -278,6 +279,7 @@ export function setupInput() {
     keys[e.code] = true;
 
     if (e.key === 'e' || e.key === 'E') {
+      if (!canUseGameplayAction(state)) return;
       const handled = handleInteract();
       if (!handled && state.player.activeCooldown <= 0 && state.player.characterId) {
         useActiveAbility();
@@ -313,6 +315,7 @@ export function setupInput() {
 
     if (e.key === ' ') {
       e.preventDefault();
+      if (!canUseGameplayAction(state)) return;
       const p = state.player;
       if (p.dashCooldown > 0 || p.dashTimer > 0 || p.hp <= 0) return;
       let dirX = p.vx;
@@ -348,6 +351,12 @@ export function setupInput() {
   });
 
   canvas.addEventListener('click', () => {
+    if (!canUseGameplayAction(state)) {
+      if (state.player.hp <= 0) {
+        document.getElementById('game-over-screen').style.display = 'flex';
+      }
+      return;
+    }
     if (state.player.hp <= 0) {
       document.getElementById('game-over-screen').style.display = 'flex';
       return;

@@ -1,43 +1,71 @@
-# Grave Bets
+# Grave Bets!
 
-**2D Grid-Based Roguelike / Strategy** — A dark fantasy dungeon crawler fused with high-stakes casino gambling mechanics.
+Grave Bets! is a PC-browser, real-time top-down action roguelite set in a cursed casino-dungeon. The player reads enemy patterns, aims with the mouse, dashes through danger, clears rooms, and chooses whether tempting wagers are worth the cost.
 
-> This document reflects the current design direction and is open to future revisions as development progresses.
+The project is built with vanilla HTML, CSS, JavaScript ES modules, and Canvas. It keeps its fixed-step simulation and long branching-map structure while the prototype is refactored into a focused MVP.
 
-## Overview
+## Current direction
 
-Grave Bets is a tile-based roguelike where combat, progression, and narrative are driven by risk-reward probability systems. Engage enemies via physical D6 dice rolls, manipulate luck with the "Nudge" mechanic, and escalate loot through the Sunk-Cost Chest system.
+The authoritative product direction is a deliberate, bullet-hell-ish gambling-risk game:
 
-## Features
+- Continuous WASD movement and mouse-facing combat.
+- Room-based encounters, telegraphed attacks, and a universal dash.
+- Optional risk: players should see a wager's stake, condition, payout, and failure before accepting it.
+- Chips are the run currency; Soul Chips are persistent Executive Lounge progression.
+- A run should eventually ask the player to cash out safely or continue for a larger, riskier reward.
+- The MVP is one polished character, one biome, 3–5 enemy types, one boss, a branching map, treasure, shop, Danger Room, wagers, and local scoring.
 
-- **Dice Combat** — Roll a D6 on enemy contact: 4-6 wins, 1-3 punishes.
-- **The Nudge** — The Luck stat can physically flip a failing die to a winning face.
-- **Dual Currency** — Gold (run-specific) and Soul Chips (permanent meta-progression).
-- **6 Stats** — Vitality, Power, Armor, Speed, Juice (mana), Luck (core engine).
-- **5 Playable Characters** — Each with unique weapons, passives, and active abilities.
-- **4-Tier Loot System** — From passive synergies to room-altering relics.
-- **Dynamic Map Events** — Fountains, side-bets, and desperation slot machines.
-- **Branching Node Progression** — Standard floors, elite tables, shops, rest lounges, and boss payoffs.
-- **Meta-Progression Hub (The Executive Lounge)** — Unlock characters, global upgrades, and map expansions via Soul Chips.
-- **3-Phase Final Boss** — Midas Vance, The Grand Dealer.
-- **New Game+ (Let It Ride)** — A narrative binary choice triggers ascended difficulty.
+The current prototype contains more legacy content than the MVP needs. It remains useful as a refactoring base, not as the source of future design requirements.
 
-## Characters
+## Source of truth
 
-| Character | Role | Weapon |
-|-----------|------|--------|
-| "Lucky" Luciano Cross | Gunslinger | The High Roller's Handcannon |
-| Lady Valerie "Val" Fontaine | Tactician | The Card Sharp's Guillotine |
-| "Buster" Malone | Brawler | Jackpot (slot-machine gauntlet) |
-| Silas "The Sinker" Vance | Berserker | The Snake-Eyes Flail |
-| Madam Roxanne "The Dealer" Vance | Tank | The Double-Down Aegis |
+Read the documents in [docs/App Spec](<docs/App Spec/README_CODEX_HANDOFF.md>) in this order:
 
-## Tech Stack
+1. [Game design](<docs/App Spec/GRAVE_BETS_GAME_DESIGN.md>)
+2. [Architecture and refactor guidance](<docs/App Spec/ARCHITECTURE_AND_REFACTOR.md>)
+3. [Content schema](<docs/App Spec/CONTENT_SCHEMA.md>)
+4. [MVP implementation plan](<docs/App Spec/MVP_IMPLEMENTATION_PLAN.md>)
+5. [Testing and acceptance](<docs/App Spec/TESTING_AND_ACCEPTANCE.md>)
+6. [Current codebase handoff](<docs/App Spec/CODEBASE_HANDOFF.md>)
 
-Built with vanilla HTML5 Canvas, CSS, and JavaScript (ES Modules).
+If older material conflicts with these documents, the App Spec wins. In particular, the project is not grid-based or turn-based; D6 contact combat and cyclic suit-versus-suit damage are legacy concepts scheduled for replacement rather than current requirements.
 
-## Development
+## Run locally
 
-```bash
-# No build step required — open index.html in a browser
+Use a local HTTP server from the repository root so browser modules and `localStorage` behave normally:
+
+```powershell
+python -m http.server 8000
 ```
+
+Then open `http://localhost:8000`.
+
+The current prototype uses:
+
+- Move: WASD or arrow keys
+- Aim and primary attack: mouse and left click
+- Dash: Space
+- Active ability or contextual interaction: E
+- Map: Tab
+- Pause: Escape
+- Prototype reset: R
+
+These bindings will evolve toward the configurable semantic input model described in the App Spec. Controller support is post-MVP.
+
+## Development checks
+
+There are no runtime package dependencies or build step.
+
+```powershell
+npm run verify
+```
+
+This checks JavaScript syntax and runs the Node test suite. Browser playtesting remains required for movement feel, telegraph readability, economy pressure, and wager clarity.
+
+## MVP boundary
+
+Do not expand all five characters or all five floors until the one-character MVP establishes the core question:
+
+> Is it fun to voluntarily make combat harder because the wager is tempting?
+
+Post-MVP work includes controller support, a broader roster, more biomes, poker-hand build synergies, online features, and larger narrative systems.

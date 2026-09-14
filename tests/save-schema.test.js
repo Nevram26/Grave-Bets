@@ -33,6 +33,7 @@ test('version 1 snapshot round-trips resumable state', () => {
   source.player.dashTimer = 6;
   source.player.dashVx = 12;
   source.player.dashVy = -9;
+  source.nextEnemyId = 42;
 
   const snapshot = createRunSnapshot(source, 1234);
   const restored = createInitialState();
@@ -49,6 +50,7 @@ test('version 1 snapshot round-trips resumable state', () => {
   assert.equal(restored.player.dashTimer, 6);
   assert.equal(restored.player.dashVx, 12);
   assert.equal(restored.player.dashVy, -9);
+  assert.equal(restored.nextEnemyId, 42);
 });
 
 test('legacy active dash without velocity normalizes to a zero vector', () => {
@@ -75,6 +77,27 @@ test('unversioned meta save preserves progress', () => {
   assert.deepEqual(migrated.unlockedCharacters, ['luciano', 'valerie']);
   assert.equal(migrated.upgrades.startingGold, 40);
   assert.equal(migrated.upgrades.canRespinChest, 0);
+});
+
+test('legacy run enemies gain stable IDs for saved piercing projectiles', () => {
+  const legacy = createRunSnapshot(createInitialState(), 10);
+  legacy.enemies = [{ x: 10, y: 20, hp: 2, statusEffects: [] }];
+  legacy.nextEnemyId = 1;
+
+  const normalized = normalizeRunSnapshot(legacy);
+
+  assert.equal(normalized.enemies[0].id, 'enemy-1');
+  assert.equal(normalized.nextEnemyId, 2);
+});
+
+test('legacy Val unlock migrates to the selectable character ID', () => {
+  const migrated = normalizeMeta({
+    soulChips: 0,
+    unlockedCharacters: ['luciano', 'val'],
+    upgrades: {},
+  });
+
+  assert.deepEqual(migrated.unlockedCharacters, ['luciano', 'valerie']);
 });
 
 test('unversioned chest seeds seen offers and paid count', () => {

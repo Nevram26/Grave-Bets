@@ -102,9 +102,11 @@ export function createInitialState() {
   ],
 
   enemies: [
-    { x: 1400, y: 1300, emoji: '\u{1F480}', hp: 2, speed: 2, radius: 20, type: 'melee', cooldown: 0, suit: 'clubs', statusEffects: [] },
-    { x: 1650, y: 1500, emoji: '\u{1F574}\uFE0F', hp: 1, speed: 0, radius: 20, type: 'ranged', cooldown: 0, suit: 'diamonds', statusEffects: [] },
+    { id: 'enemy-1', x: 1400, y: 1300, emoji: '\u{1F480}', hp: 2, speed: 2, radius: 20, type: 'melee', cooldown: 0, suit: 'clubs', statusEffects: [] },
+    { id: 'enemy-2', x: 1650, y: 1500, emoji: '\u{1F574}\uFE0F', hp: 1, speed: 0, radius: 20, type: 'ranged', cooldown: 0, suit: 'diamonds', statusEffects: [] },
   ],
+
+  nextEnemyId: 3,
 
   enemyProjectiles: [],
 

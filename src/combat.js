@@ -1,7 +1,13 @@
 import { getSuitMultiplier, applyStatus } from './suits.js';
 import { updateUI, addLog } from './hud.js';
 import { settleRun } from './storage.js';
-import { applyDamage, resolveBlackjack } from './combat-rules.js';
+import { describeRunPayout } from './progression-rules.js';
+import {
+  applyDamage,
+  calculateKillGold,
+  calculateProjectileDamage,
+  resolveBlackjack,
+} from './combat-rules.js';
 
 export function procRoxanneBlackjack(state, logBust = true) {
   const p = state.player;
@@ -22,7 +28,8 @@ export function procRoxanneBlackjack(state, logBust = true) {
         alpha: 0.9,
       });
       if (enemy.hp <= 0) {
-        state.player.gold += Math.floor(Math.random() * 11) + 5;
+        const gold = calculateKillGold(Math.floor(Math.random() * 11) + 5, state.player.relics);
+        state.player.gold += gold;
         const index = state.enemies.indexOf(enemy);
         if (index !== -1) state.enemies.splice(index, 1);
       }
@@ -56,7 +63,8 @@ export function meleeKill(target, state, dmg, msg) {
   }
   target.hp -= dmg;
   if (target.hp <= 0) {
-    state.player.gold += Math.floor(Math.random() * 11) + 5;
+    const gold = calculateKillGold(Math.floor(Math.random() * 11) + 5, state.player.relics);
+    state.player.gold += gold;
     const idx = state.enemies.indexOf(target);
     if (idx !== -1) state.enemies.splice(idx, 1);
     addLog(`\uD83D\uDCA5 ${msg} Enemy destroyed!`, 'win');
@@ -68,7 +76,7 @@ export function meleeKill(target, state, dmg, msg) {
 export function defeatBoss(state) {
   const boss = state.boss;
   if (!boss) return;
-  const goldReward = 50 + Math.floor(Math.random() * 51);
+  const goldReward = calculateKillGold(50 + Math.floor(Math.random() * 51), state.player.relics);
   state.player.gold += goldReward;
   addLog('\u{1F451} BOSS DEFEATED!', 'win');
   state.visualEffects.push({ x: boss.x, y: boss.y, radius: 20, alpha: 0.9 });
@@ -81,16 +89,15 @@ export function defeatBoss(state) {
     addLog(`\u{1FADB} +5 Soul Chips! (${state.runSoulChips} this run)`, 'win');
     addLog('\u{1F6B7} An elevator to the next floor has arrived! Press [E] to ascend.', 'win');
   } else {
-    const cashChips = Math.floor(state.player.gold / 10);
-    state.runSoulChips += cashChips;
+    const { cashChips, payout } = describeRunPayout(state);
     state.gameState = 'victory';
     const display = document.getElementById('victory-cash-out-display');
-    if (cashChips > 0 || state.runSoulChips > 0) {
-      display.textContent = `Cashed out ${state.player.gold} Gold for ${cashChips} Chips! Total this run: ${state.runSoulChips} \u{1FADB}`;
+    if (cashChips > 0 || payout > 0) {
+      display.textContent = `Cashed out ${state.player.gold} Gold for ${cashChips} Chips! Total this run: ${payout} \u{1FADB}`;
     } else {
-      display.textContent = `\u{1FADB} ${state.runSoulChips} Soul Chips this run`;
+      display.textContent = `\u{1FADB} ${payout} Soul Chips this run`;
     }
-    const settlement = settleRun(state, state.runSoulChips);
+    const settlement = settleRun(state, payout);
     if (!settlement.ok) {
       addLog('Victory recorded, but the payout could not be settled safely.', 'lose');
     }
@@ -101,13 +108,9 @@ export function defeatBoss(state) {
 export function processProjectileHit(enemy, state, damage = 1, projectile) {
   const p = state.player;
 
-  if (p.relics.includes('hollow_point')) {
-    damage += 1;
-  }
-
   const suit = projectile?.suit || p.suit;
   const mult = getSuitMultiplier(suit, enemy.suit);
-  damage = Math.ceil(damage * mult);
+  damage = calculateProjectileDamage(damage, p.relics, mult);
 
   if (mult !== 1.0) {
     const msg = mult > 1 ? 'ADVANTAGE!' : 'DISADVANTAGE!';
@@ -137,10 +140,7 @@ export function processProjectileHit(enemy, state, damage = 1, projectile) {
   enemy.hp -= damage;
 
   if (enemy.hp <= 0) {
-    let gold = Math.floor(Math.random() * 11) + 5;
-    if (p.relics.includes('blood_money')) {
-      gold = Math.floor(gold * 1.5);
-    }
+    const gold = calculateKillGold(Math.floor(Math.random() * 11) + 5, p.relics);
     p.gold += gold;
 
     const idx = state.enemies.indexOf(enemy);

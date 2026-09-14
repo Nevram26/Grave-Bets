@@ -10,3 +10,12 @@ export function resolveBlackjack(total) {
   if (total > 21) return { total: 0, outcome: 'bust' };
   return { total, outcome: 'pending' };
 }
+
+export function calculateKillGold(baseGold, relicIds = []) {
+  return relicIds.includes('blood_money') ? Math.floor(baseGold * 1.5) : baseGold;
+}
+
+export function calculateProjectileDamage(baseDamage, relicIds = [], multiplier = 1) {
+  const damage = relicIds.includes('hollow_point') ? baseDamage + 1 : baseDamage;
+  return Math.ceil(damage * multiplier);
+}

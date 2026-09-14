@@ -22,6 +22,9 @@ import { buildCharCards, refreshLounge, hideAllScreens } from './ui-main.js';
 import { RELICS } from './relics.js';
 import { tickStatusEffects, getSuitMultiplier } from './suits.js';
 import { loadData, saveData, loadRun, settleRun } from './storage.js';
+import { calculateProjectileDamage } from './combat-rules.js';
+import { calculateRunPayout, describeRunPayout, unlockCharacter } from './progression-rules.js';
+import { canProjectileHitTarget, recordProjectileHit } from './projectile-rules.js';
 
 const canvas = document.getElementById('gameCanvas');
 
@@ -111,9 +114,11 @@ function updatePlayerProjectiles() {
 
     for (let j = state.enemies.length - 1; j >= 0; j--) {
       const enemy = state.enemies[j];
+      if (!canProjectileHitTarget(proj, enemy.id)) continue;
       if (Math.hypot(proj.x - enemy.x, proj.y - enemy.y) < 28) {
         const baseDmg = proj.roundType === 'black' ? 2 : 1;
         const result = processProjectileHit(enemy, state, baseDmg, proj);
+        Object.assign(proj, recordProjectileHit(proj, enemy.id));
         addLog(result.message, result.killed ? 'win' : 'info');
         if (proj.roundType === 'red') {
           state.visualEffects.push({ x: proj.x, y: proj.y, radius: 5, alpha: 0.8 });
@@ -142,7 +147,11 @@ function updatePlayerProjectiles() {
     if (state.boss && Math.hypot(proj.x - state.boss.x, proj.y - state.boss.y) < 50) {
       let dmg = proj.roundType === 'black' ? 2 : 1;
       const mult = getSuitMultiplier(proj.suit || p.suit, state.boss.suit);
-      dmg = Math.ceil(dmg * mult);
+      dmg = calculateProjectileDamage(dmg, p.relics, mult);
+      if (proj.characterId === 'valerie') {
+        p.shotCount = (p.shotCount || 0) + 1;
+        if (p.shotCount % 5 === 0) dmg += 2;
+      }
       state.boss.hp -= dmg;
       state.boss.flashTimer = 6;
       addLog(`\u{1F479} Boss: ${state.boss.hp}/${state.boss.maxHp}`, 'info');
@@ -197,15 +206,14 @@ function checkGameOver() {
   const p = state.player;
   if (p.hp <= 0 && state.gameState === 'playing') {
     state.gameState = 'gameover';
-    const cashChips = Math.floor(p.gold / 10);
-    state.runSoulChips += cashChips;
+    const { cashChips, payout } = describeRunPayout(state);
     const display = document.getElementById('cash-out-display');
-    if (cashChips > 0 || state.runSoulChips > 0) {
-      display.textContent = `Cashed out ${p.gold} Gold for ${cashChips} Chips! Total this run: ${state.runSoulChips} \u{1FADB}`;
+    if (cashChips > 0 || payout > 0) {
+      display.textContent = `Cashed out ${p.gold} Gold for ${cashChips} Chips! Total this run: ${payout} \u{1FADB}`;
     } else {
-      display.textContent = `\u{1FADB} ${state.runSoulChips} Soul Chips this run`;
+      display.textContent = `\u{1FADB} ${payout} Soul Chips this run`;
     }
-    reportSaveResult(settleRun(state, state.runSoulChips));
+    reportSaveResult(settleRun(state, payout));
     document.getElementById('game-over-screen').style.display = 'flex';
     return true;
   }
@@ -362,8 +370,7 @@ document.getElementById('lounge-upgrades').addEventListener('click', (e) => {
   switch (upgrade) {
     case 'unlock_val': {
       if (state.meta.soulChips < 50) return;
-      state.meta.soulChips -= 50;
-      state.meta.unlockedCharacters.push('val');
+      state.meta = unlockCharacter(state.meta, 'valerie', 50);
       addLog('Lady Val unlocked!', 'win');
       break;
     }
@@ -423,8 +430,7 @@ document.getElementById('pause-save-btn').addEventListener('click', () => {
 });
 
 document.getElementById('pause-quit-btn').addEventListener('click', () => {
-  const cashChips = Math.floor(state.player.gold / 10);
-  const settlement = settleRun(state, cashChips);
+  const settlement = settleRun(state, calculateRunPayout(state));
   if (!settlement.ok) {
     reportSaveResult(settlement);
     return;

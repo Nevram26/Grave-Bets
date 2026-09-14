@@ -11,13 +11,18 @@ import {
   respinChest as rollChest,
 } from './chest-rules.js';
 
+function nextEnemyId() {
+  const id = `enemy-${state.nextEnemyId}`;
+  state.nextEnemyId += 1;
+  return id;
+}
+
 export function applyRelicEffect(id) {
   const p = state.player;
   switch (id) {
     case 'lucky_coin': p.stats.LCK += 2; break;
     case 'kevlar_vest': p.stats.ARM += 1; break;
     case 'glass_cannon': p.stats.PWR += 2; p.maxHp = Math.max(1, p.maxHp - 1); p.hp = Math.min(p.hp, p.maxHp); break;
-    case 'healing_pact': p.hp = Math.min(p.maxHp, p.hp + 3); break;
   }
 }
 
@@ -70,6 +75,7 @@ export function generateRoom(type, nodeType = 'Normal') {
       const bossDef = BOSS_REGISTRY[floor.boss];
       state.rooms[0].name = `BOSS: ${floor.boss}`;
       state.boss = {
+        id: 'boss',
         x: 1500, y: 1500,
         emoji: bossDef.emoji,
         hp: bossDef.hp, maxHp: bossDef.maxHp,
@@ -82,6 +88,7 @@ export function generateRoom(type, nodeType = 'Normal') {
 
       if (floor.boss === 'The Card-Shark Sisters') {
         const blade = {
+          id: nextEnemyId(),
           x: 1400, y: 1400, emoji: '\u{1F5E1}\uFE0F',
           hp: 999, speed: 2.5, radius: 24, type: 'melee',
           cooldown: 0, attackCooldown: 0, suit: 'spades',
@@ -89,6 +96,7 @@ export function generateRoom(type, nodeType = 'Normal') {
           attackReady: false,
         };
         const gun = {
+          id: nextEnemyId(),
           x: 1600, y: 1600, emoji: '\u{1F52B}',
           hp: 999, speed: 0, radius: 22, type: 'ranged',
           cooldown: 0, attackCooldown: 0, suit: 'spades',
@@ -110,6 +118,7 @@ export function generateRoom(type, nodeType = 'Normal') {
         const enemySuit = suitRoll < 0.35 ? 'clubs' : suitRoll < 0.65 ? 'diamonds' : suitRoll < 0.85 ? 'spades' : 'hearts';
         const hpMult = nodeType === 'Elite' ? 2 : 1;
         state.enemies.push({
+          id: nextEnemyId(),
           x: 1200 + Math.random() * 600,
           y: 1200 + Math.random() * 600,
           emoji: template.emoji,
