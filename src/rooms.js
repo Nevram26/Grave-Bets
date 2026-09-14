@@ -27,6 +27,7 @@ export function applyRelicEffect(id) {
 }
 
 export function generateRoom(type, nodeType = 'Normal') {
+  const roomRng = state.rng.fork(type === 'shop' ? 'shop' : type === 'treasure' ? 'loot' : 'room');
   state.currentNodeType = nodeType;
   state.enemies.length = 0;
   state.enemyProjectiles.length = 0;
@@ -108,19 +109,19 @@ export function generateRoom(type, nodeType = 'Normal') {
         state.bossState.sisterSwapTimer = 900;
       }
     } else {
-      const count = nodeType === 'Elite' ? (5 + Math.floor(Math.random() * 2)) : (3 + Math.floor(Math.random() * 2));
+      const count = nodeType === 'Elite' ? roomRng.int(5, 6) : roomRng.int(3, 4);
       const pool = floor.enemyPool;
       for (let i = 0; i < count; i++) {
-        const name = pool[Math.floor(Math.random() * pool.length)];
+        const name = roomRng.pick(pool);
         const template = ENEMY_TYPES[name];
         if (!template) continue;
-        const suitRoll = Math.random();
+        const suitRoll = roomRng.nextFloat();
         const enemySuit = suitRoll < 0.35 ? 'clubs' : suitRoll < 0.65 ? 'diamonds' : suitRoll < 0.85 ? 'spades' : 'hearts';
         const hpMult = nodeType === 'Elite' ? 2 : 1;
         state.enemies.push({
           id: nextEnemyId(),
-          x: 1200 + Math.random() * 600,
-          y: 1200 + Math.random() * 600,
+          x: 1200 + roomRng.nextFloat() * 600,
+          y: 1200 + roomRng.nextFloat() * 600,
           emoji: template.emoji,
           hp: template.hp * hpMult,
           speed: template.speed,
@@ -133,13 +134,13 @@ export function generateRoom(type, nodeType = 'Normal') {
         });
       }
 
-      const obstacleCount = 2 + Math.floor(Math.random() * 3);
+      const obstacleCount = roomRng.int(2, 4);
       for (let i = 0; i < obstacleCount; i++) {
         let ox, oy, valid;
         let attempts = 0;
         do {
-          ox = 1050 + Math.random() * 900;
-          oy = 1050 + Math.random() * 900;
+          ox = 1050 + roomRng.nextFloat() * 900;
+          oy = 1050 + roomRng.nextFloat() * 900;
           valid = Math.hypot(ox - 1500, oy - 1500) > 150;
           if (valid) {
             for (const e of state.enemies) {
@@ -154,8 +155,8 @@ export function generateRoom(type, nodeType = 'Normal') {
           attempts++;
         } while (!valid && attempts < 20);
         if (!valid) continue;
-        if (Math.random() < 0.6) {
-          const size = 30 + Math.floor(Math.random() * 21);
+        if (roomRng.chance(0.6)) {
+          const size = roomRng.int(30, 50);
           state.obstacles.push({ type: 'crate', x: ox, y: oy, w: size, h: size });
         } else {
           state.obstacles.push({ type: 'pillar', x: ox, y: oy, r: 20 });
@@ -167,7 +168,7 @@ export function generateRoom(type, nodeType = 'Normal') {
     state.rooms = [{ name: 'The Lounge', x: 1000, y: 1000, w: 1000, h: 1000, bgColor: '#0a0a1a', borderColor: '#3b82f6', accentColor: '#2563eb', features: [] }];
     state.shopkeeper = { x: 1500, y: 1300, emoji: '\u{1F3A9}' };
     state.isRoomCleared = true;
-    const shuffled = [...RELICS].sort(() => Math.random() - 0.5);
+    const shuffled = roomRng.shuffle(RELICS);
     state.shopRelics = shuffled.slice(0, 3).map((relic, i) => ({ ...relic, x: 1400 + i * 100, y: 1500 }));
   } else {
     state.roomType = 'The Vault';
@@ -228,6 +229,7 @@ export function respinChestRelic() {
     relics: RELICS,
     freeRespins: state.runFreeRespins,
     gold: state.player.gold,
+    rng: state.rng.fork('loot'),
   });
   if (!result.ok) return;
   state.chest = result.chest;
@@ -252,7 +254,7 @@ export function transitionFloor() {
   state.currentFloor++;
   const floor = FLOORS[state.currentFloor];
   addLog(`\u{1F4C8} Ascending to ${floor.name}!`, 'win');
-  state.mapData = generateMapData(state.currentFloor);
+  state.mapData = generateMapData(state.currentFloor, state.rng.fork('map'));
   state.currentNodeIndex = -1;
   state.isPaused = true;
   renderMapUI();
@@ -277,7 +279,7 @@ export function handleInteract() {
     const chest = state.chest;
     if (chest.used) { addLog('The vault is sealed.', 'info'); return true; }
     if (!chest.offeredRelic) {
-      state.chest = openChest(chest, RELICS);
+      state.chest = openChest(chest, RELICS, state.rng.fork('loot'));
     }
     showChestPanel();
     return true;

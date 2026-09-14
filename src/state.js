@@ -1,3 +1,5 @@
+import { createRunRng } from './rng.js';
+
 export function createInitialState() {
   return {
   world: {
@@ -145,6 +147,7 @@ export function createInitialState() {
   currentNodeIndex: -1,
   totalEncounters: 0,
   currentNodeType: 'Normal',
+  rng: createRunRng('new-run'),
   runSoulChips: 0,
   runFreeRespins: 0,
   meta: {

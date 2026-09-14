@@ -79,7 +79,7 @@ function updateSisters(p, b, speedMult, bossStatus) {
           if (p.armor > 0) { p.armor = 0; p.armorTimer = 0; }
           if (p.characterId === 'roxanne' && dmg > 0) {
             procRoxanneBlackjack(state);
-            if (Math.random() < 0.2) applyStatus(p, 'bleed', 300);
+            if (state.rng.fork('enemy').chance(0.2)) applyStatus(p, 'bleed', 300);
           }
           p.hp -= dmg; p.hp = Math.max(0, p.hp);
           p.invulnerable = 60;
@@ -128,9 +128,9 @@ function updateSisters(p, b, speedMult, bossStatus) {
             radius: 4, lifetime: 0,
           });
         }
-        if (Math.random() < 0.3) {
-          const sx = enemy.x + (Math.random() - 0.5) * 200;
-          const sy = enemy.y + (Math.random() - 0.5) * 200;
+        if (state.rng.fork('enemy').chance(0.3)) {
+          const sx = enemy.x + (state.rng.fork('enemy').nextFloat() - 0.5) * 200;
+          const sy = enemy.y + (state.rng.fork('enemy').nextFloat() - 0.5) * 200;
           state.obstacles.push({ type: 'pillar', x: sx, y: sy, r: 30, isSmoke: true });
           state.visualEffects.push({ x: sx, y: sy, radius: 20, alpha: 0.4, color: '#9ca3af', shadowColor: '#6b7280' });
         }
@@ -227,8 +227,8 @@ function updateAurelia(p, b, speedMult, bossStatus) {
     const count = b.phase === 2 ? 3 : 2;
     bs.clones = [];
     for (let i = 0; i < count; i++) {
-      const cx = 1200 + Math.random() * 600;
-      const cy = 1200 + Math.random() * 600;
+      const cx = 1200 + state.rng.fork('enemy').nextFloat() * 600;
+      const cy = 1200 + state.rng.fork('enemy').nextFloat() * 600;
       bs.clones.push({ x: cx, y: cy, hp: 1, radius: 20 });
     }
     bs.realGlow = 120;
@@ -292,7 +292,7 @@ function updateMidas(p, b, speedMult, bossStatus) {
         vx: Math.cos(pAngle) * 4 * speedMult,
         vy: Math.sin(pAngle) * 4 * speedMult,
         radius: 5, lifetime: 0,
-        applyStatusOnHit: statuses[Math.floor(Math.random() * statuses.length)],
+        applyStatusOnHit: state.rng.fork('enemy').pick(statuses),
       };
       state.enemyProjectiles.push(proj);
     }
@@ -362,7 +362,7 @@ export function updateEnemies(playerSpeedMult = 1.0) {
 
         if (p.characterId === 'roxanne' && dmg > 0) {
           procRoxanneBlackjack(state);
-          if (Math.random() < 0.2) {
+          if (state.rng.fork('enemy').chance(0.2)) {
             applyStatus(p, 'bleed', 300);
           }
         }
@@ -370,7 +370,7 @@ export function updateEnemies(playerSpeedMult = 1.0) {
         p.hp -= dmg;
         p.hp = Math.max(0, p.hp);
         p.invulnerable = 60;
-        enemy.attackCooldown = 45 + Math.floor(Math.random() * 30);
+        enemy.attackCooldown = state.rng.fork('enemy').int(45, 74);
         state.visualEffects.push({ x: p.x, y: p.y, radius: 7, alpha: 0.8, color: '#ef4444', shadowColor: '#dc2626' });
         if (p.hp <= 0) document.getElementById('game-over-screen').style.display = 'flex';
 

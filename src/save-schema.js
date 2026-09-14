@@ -1,7 +1,10 @@
 import { createInitialState } from './state.js';
 import { normalizeCharacterUnlockIds } from './progression-rules.js';
+import { restoreRunRng } from './rng.js';
 
-export const SAVE_SCHEMA_VERSION = 1;
+export const META_SAVE_SCHEMA_VERSION = 1;
+export const RUN_SAVE_SCHEMA_VERSION = 2;
+export const SAVE_SCHEMA_VERSION = META_SAVE_SCHEMA_VERSION;
 
 function clone(value) {
   return structuredClone(value);
@@ -30,7 +33,7 @@ function entitySnapshot(entity) {
 export function createMetaDefaults() {
   const defaults = createInitialState().meta;
   return {
-    schemaVersion: SAVE_SCHEMA_VERSION,
+    schemaVersion: META_SAVE_SCHEMA_VERSION,
     soulChips: defaults.soulChips,
     unlockedCharacters: [...defaults.unlockedCharacters],
     upgrades: { ...defaults.upgrades },
@@ -40,13 +43,13 @@ export function createMetaDefaults() {
 export function normalizeMeta(raw) {
   if (!isRecord(raw)) throw new TypeError('meta save must be an object');
   const version = Number.isInteger(raw.schemaVersion) ? raw.schemaVersion : 0;
-  if (version > SAVE_SCHEMA_VERSION) {
+  if (version > META_SAVE_SCHEMA_VERSION) {
     throw new RangeError(`unsupported meta schema version ${version}`);
   }
   const defaults = createMetaDefaults();
   const upgrades = isRecord(raw.upgrades) ? raw.upgrades : {};
   return {
-    schemaVersion: SAVE_SCHEMA_VERSION,
+    schemaVersion: META_SAVE_SCHEMA_VERSION,
     soulChips: Math.max(0, numberOr(raw.soulChips, defaults.soulChips)),
     unlockedCharacters: Array.isArray(raw.unlockedCharacters)
       ? normalizeCharacterUnlockIds(raw.unlockedCharacters.filter((id) => typeof id === 'string'))
@@ -67,7 +70,7 @@ export function normalizeMeta(raw) {
 
 export function createRunSnapshot(state, now = Date.now()) {
   return {
-    schemaVersion: SAVE_SCHEMA_VERSION,
+    schemaVersion: RUN_SAVE_SCHEMA_VERSION,
     player: {
       x: state.player.x,
       y: state.player.y,
@@ -108,6 +111,7 @@ export function createRunSnapshot(state, now = Date.now()) {
     rooms: clone(state.rooms),
     corridors: clone(state.corridors),
     mapData: clone(state.mapData),
+    rng: state.rng.snapshot(),
     currentFloor: state.currentFloor,
     nextEnemyId: state.nextEnemyId,
     currentNodeIndex: state.currentNodeIndex,
@@ -152,7 +156,7 @@ function normalizeChest(chest) {
 export function normalizeRunSnapshot(raw) {
   if (!isRecord(raw)) throw new TypeError('run snapshot must be an object');
   const version = Number.isInteger(raw.schemaVersion) ? raw.schemaVersion : 0;
-  if (version > SAVE_SCHEMA_VERSION) {
+  if (version > RUN_SAVE_SCHEMA_VERSION) {
     throw new RangeError(`unsupported run schema version ${version}`);
   }
   if (!isRecord(raw.player)
@@ -169,6 +173,9 @@ export function normalizeRunSnapshot(raw) {
   const playerStats = isRecord(raw.player.stats) ? raw.player.stats : {};
   const bossState = isRecord(raw.bossState) ? raw.bossState : {};
   const currentFloor = integerOr(raw.currentFloor, base.currentFloor);
+  const rng = Object.hasOwn(raw, 'rng')
+    ? restoreRunRng(raw.rng).snapshot()
+    : base.rng;
   let nextEnemyId = integerOr(raw.nextEnemyId, base.nextEnemyId);
   const enemies = raw.enemies.map(normalizeEntity).filter(Boolean).map((enemy) => {
     if (typeof enemy.id === 'string' && enemy.id.length > 0) return enemy;
@@ -188,7 +195,7 @@ export function normalizeRunSnapshot(raw) {
 
   return {
     ...base,
-    schemaVersion: SAVE_SCHEMA_VERSION,
+    schemaVersion: RUN_SAVE_SCHEMA_VERSION,
     player: {
       ...base.player,
       ...clone(raw.player),
@@ -237,6 +244,7 @@ export function normalizeRunSnapshot(raw) {
         ? clone(raw.mapData.reachable)
         : [],
     },
+    rng,
     currentFloor,
     nextEnemyId,
     currentNodeIndex: Number.isInteger(raw.currentNodeIndex)
@@ -271,6 +279,7 @@ export function restoreRunSnapshot(state, snapshot) {
   state.rooms = clone(snap.rooms);
   state.corridors = clone(snap.corridors);
   state.mapData = clone(snap.mapData);
+  state.rng = restoreRunRng(snap.rng);
   state.currentFloor = snap.currentFloor;
   state.nextEnemyId = snap.nextEnemyId;
   state.currentNodeIndex = snap.currentNodeIndex;

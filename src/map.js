@@ -1,9 +1,11 @@
-export function generateMapData(floorIndex = 0) {
+import { createRng } from './rng.js';
+
+export function generateMapData(floorIndex = 0, rng = createRng(`map-${floorIndex}`)) {
   const NODE_TYPES = ['Normal', 'Elite', 'Treasure', 'Shop'];
   const TYPE_WEIGHTS = [0.55, 0.20, 0.15, 0.10];
 
   function pickType() {
-    const roll = Math.random();
+    const roll = rng.nextFloat();
     let cumulative = 0;
     for (let i = 0; i < TYPE_WEIGHTS.length; i++) {
       cumulative += TYPE_WEIGHTS[i];
@@ -50,8 +52,8 @@ export function generateMapData(floorIndex = 0) {
         const targets = [nextRow[c]]; // Always connect straight ahead
 
         // 50% chance to also connect to an adjacent column
-        if (Math.random() < 0.5) {
-          const adjCol = c + (Math.random() < 0.5 ? -1 : 1);
+        if (rng.chance(0.5)) {
+          const adjCol = c + (rng.chance(0.5) ? -1 : 1);
           if (adjCol >= 0 && adjCol < 4) {
             targets.push(nextRow[adjCol]);
           }
@@ -72,7 +74,7 @@ export function generateMapData(floorIndex = 0) {
           const potentialParents = [currentRow[c]];
           if (c > 0) potentialParents.push(currentRow[c - 1]);
           if (c < 3) potentialParents.push(currentRow[c + 1]);
-          const parentIdx = potentialParents[Math.floor(Math.random() * potentialParents.length)];
+          const parentIdx = rng.pick(potentialParents);
           if (!nodes[parentIdx].connections.includes(targetIdx)) {
             nodes[parentIdx].connections.push(targetIdx);
           }

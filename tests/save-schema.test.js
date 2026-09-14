@@ -16,7 +16,7 @@ test('state factory returns independent nested state', () => {
   assert.deepEqual(second.player.relics, []);
 });
 
-test('version 1 snapshot round-trips resumable state', () => {
+test('version 2 snapshot round-trips resumable state', () => {
   const source = createInitialState();
   source.player.characterId = 'roxanne';
   source.obstacles = [{ type: 'crate', x: 10, y: 20, w: 30, h: 30 }];
@@ -39,7 +39,7 @@ test('version 1 snapshot round-trips resumable state', () => {
   const restored = createInitialState();
   restoreRunSnapshot(restored, normalizeRunSnapshot(snapshot));
 
-  assert.equal(snapshot.schemaVersion, 1);
+  assert.equal(snapshot.schemaVersion, 2);
   assert.deepEqual(restored.obstacles, source.obstacles);
   assert.deepEqual(restored.elevator, source.elevator);
   assert.equal(restored.bossState.mechanic, 'lockdown');
@@ -51,6 +51,20 @@ test('version 1 snapshot round-trips resumable state', () => {
   assert.equal(restored.player.dashVx, 12);
   assert.equal(restored.player.dashVy, -9);
   assert.equal(restored.nextEnemyId, 42);
+});
+
+test('run snapshots restore the deterministic RNG stream state', () => {
+  const source = createInitialState();
+  const loot = source.rng.fork('loot');
+  loot.nextFloat();
+  loot.nextFloat();
+  const snapshot = createRunSnapshot(source, 1234);
+  const expected = loot.nextFloat();
+
+  const restored = createInitialState();
+  restoreRunSnapshot(restored, normalizeRunSnapshot(snapshot));
+
+  assert.equal(restored.rng.fork('loot').nextFloat(), expected);
 });
 
 test('legacy active dash without velocity normalizes to a zero vector', () => {

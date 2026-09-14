@@ -7,7 +7,7 @@ function unseenRelics(chest, relics) {
   return relics.filter((relic) => !seen.has(relic.id));
 }
 
-export function openChest(chest, relics, rng = Math.random) {
+export function openChest(chest, relics, rng) {
   if (!chest || chest.used) throw new Error('cannot open a resolved chest');
   if (chest.offeredRelic) {
     const seenRelicIds = chest.seenRelicIds?.length
@@ -56,7 +56,7 @@ export function respinChest({
   relics,
   freeRespins,
   gold,
-  rng = Math.random,
+  rng,
 }) {
   const quote = getRespinQuote(chest, relics, freeRespins, gold);
   if (!quote.allowed) {

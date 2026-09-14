@@ -21,4 +21,4 @@ The App Spec documents in this directory are authoritative. Older root-level `RE
 
 The prototype now blocks map travel before the room clear, blocks combat input outside an active unpaused run, normalizes Val’s old unlock ID, unifies run payout calculation, aligns retained relic effects with their descriptions, and prevents one piercing projectile from repeatedly hitting a single spawned enemy.
 
-Read [PHASE_1_BASELINE.md](PHASE_1_BASELINE.md) for the randomness inventory, direct-state audit, test boundaries, deferred risks, and manual smoke checklist. Phase 2 is deterministic gameplay RNG; do not introduce new gambling or content systems before that foundation is established.
+Read [PHASE_1_BASELINE.md](PHASE_1_BASELINE.md) for the pre-Phase-2 randomness inventory, direct-state audit, test boundaries, deferred risks, and manual smoke checklist. Read [PHASE_2_BASELINE.md](PHASE_2_BASELINE.md) for the deterministic RNG service, stream ownership, debug seed controls, persistence contract, and manual reproduction check. Do not introduce new gambling or content systems without preserving those RNG boundaries.

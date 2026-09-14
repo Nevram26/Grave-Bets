@@ -17,6 +17,7 @@
       <span class="stat chips" id="soulChipDisplay">&#x1FADB; Chips: 0</span>
       <span class="stat armor" id="armorDisplay" style="display:none">&#x1F6E1;&#xFE0F; Armor: 0</span>
       <span class="stat suit" id="suitDisplay" style="display:none"></span>
+      <span class="stat" id="run-seed-display">&#x1F3B2; Seed: --</span>
     </div>
 
     <div id="relic-display"></div>
@@ -58,6 +59,10 @@
     <div id="character-select-screen">
       <div class="char-select-panel">
         <h1>CHOOSE YOUR GAMBLER</h1>
+        <label class="debug-seed-control" for="run-seed-input">
+          Debug run seed
+          <input id="run-seed-input" type="text" placeholder="Leave blank for a new seed" autocomplete="off">
+        </label>
         <div id="char-cards"></div>
       </div>
     </div>

@@ -13,7 +13,7 @@ export function procRoxanneBlackjack(state, logBust = true) {
   const p = state.player;
   const qs = p.quirkState;
   const gainMultiplier = qs.roxanneDoubleDown > 0 ? 2 : 1;
-  const gain = Math.ceil(Math.random() * 10) * gainMultiplier;
+  const gain = state.rng.fork('combat').int(1, 10) * gainMultiplier;
   const result = resolveBlackjack((qs.blackjack || 0) + gain);
   qs.blackjack = result.total;
 
@@ -28,7 +28,7 @@ export function procRoxanneBlackjack(state, logBust = true) {
         alpha: 0.9,
       });
       if (enemy.hp <= 0) {
-        const gold = calculateKillGold(Math.floor(Math.random() * 11) + 5, state.player.relics);
+        const gold = calculateKillGold(state.rng.fork('loot').int(5, 15), state.player.relics);
         state.player.gold += gold;
         const index = state.enemies.indexOf(enemy);
         if (index !== -1) state.enemies.splice(index, 1);
@@ -63,7 +63,7 @@ export function meleeKill(target, state, dmg, msg) {
   }
   target.hp -= dmg;
   if (target.hp <= 0) {
-    const gold = calculateKillGold(Math.floor(Math.random() * 11) + 5, state.player.relics);
+    const gold = calculateKillGold(state.rng.fork('loot').int(5, 15), state.player.relics);
     state.player.gold += gold;
     const idx = state.enemies.indexOf(target);
     if (idx !== -1) state.enemies.splice(idx, 1);
@@ -76,7 +76,7 @@ export function meleeKill(target, state, dmg, msg) {
 export function defeatBoss(state) {
   const boss = state.boss;
   if (!boss) return;
-  const goldReward = calculateKillGold(50 + Math.floor(Math.random() * 51), state.player.relics);
+  const goldReward = calculateKillGold(state.rng.fork('loot').int(50, 100), state.player.relics);
   state.player.gold += goldReward;
   addLog('\u{1F451} BOSS DEFEATED!', 'win');
   state.visualEffects.push({ x: boss.x, y: boss.y, radius: 20, alpha: 0.9 });
@@ -140,7 +140,7 @@ export function processProjectileHit(enemy, state, damage = 1, projectile) {
   enemy.hp -= damage;
 
   if (enemy.hp <= 0) {
-    const gold = calculateKillGold(Math.floor(Math.random() * 11) + 5, p.relics);
+    const gold = calculateKillGold(state.rng.fork('loot').int(5, 15), p.relics);
     p.gold += gold;
 
     const idx = state.enemies.indexOf(enemy);

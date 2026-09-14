@@ -934,3 +934,21 @@ canvas {
   color: #fff;
   box-shadow: 0 0 30px rgba(167, 139, 250, 0.3);
 }
+.debug-seed-control {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 0 16px;
+  color: #fbbf24;
+  font-size: 0.85rem;
+}
+
+.debug-seed-control input {
+  width: 220px;
+  padding: 7px 9px;
+  border: 1px solid #a855f7;
+  border-radius: 4px;
+  background: #160b21;
+  color: #fff;
+}

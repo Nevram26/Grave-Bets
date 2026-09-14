@@ -44,7 +44,7 @@ function useActiveAbility() {
   } else if (charId === 'roxanne') {
     qs.roxanneDoubleDown = 240;
     let angle = Math.atan2(state.mouse.worldY - p.y, state.mouse.worldX - p.x);
-    if (hasStatus(p, 'blind')) angle += (Math.random() - 0.5) * (Math.PI / 2);
+    if (hasStatus(p, 'blind')) angle += (state.rng.fork('character').nextFloat() - 0.5) * (Math.PI / 2);
     const coneSpeed = 8;
     for (let i = -2; i <= 2; i++) {
       state.projectiles.push({
@@ -79,13 +79,13 @@ function fireRanged(p, angle) {
     qs.lucianoRedCount--;
     roundType = 'red';
   } else {
-    const roll = Math.random() * 100;
+    const roll = state.rng.fork('character').nextFloat() * 100;
     const greenChance = p.relics.includes('seven_up') ? 12 : 5;
     if (roll < greenChance) roundType = 'green';
     else if (roll < 52) roundType = 'red';
     else roundType = 'black';
-    if (roundType !== 'green' && Math.random() * 100 < p.stats.LCK * 5) {
-      roundType = Math.random() < 0.5 ? 'black' : 'green';
+    if (roundType !== 'green' && state.rng.fork('character').nextFloat() * 100 < p.stats.LCK * 5) {
+      roundType = state.rng.fork('character').chance(0.5) ? 'black' : 'green';
     }
   }
 
@@ -115,7 +115,7 @@ function fireRanged(p, angle) {
     suit = cycle[qs.valSuitIndex % cycle.length];
     qs.valSuitIndex++;
 
-    if (suit === 'spades' && Math.random() < 0.35) {
+    if (suit === 'spades' && state.rng.fork('character').chance(0.35)) {
       applyStatusEffect = 'bleed';
     }
 
@@ -126,7 +126,7 @@ function fireRanged(p, angle) {
   }
 
   if (hasStatus(p, 'blind')) {
-    angle += (Math.random() - 0.5) * (Math.PI / 2);
+    angle += (state.rng.fork('character').nextFloat() - 0.5) * (Math.PI / 2);
   }
 
   state.projectiles.push({
@@ -185,7 +185,7 @@ function fireMelee(p, range) {
   if (charId === 'buster') {
     let bonusRoll = 0;
     if (qs.busterBoostTimer > 0) bonusRoll = 15;
-    const slot = Math.random() * 100;
+    const slot = state.rng.fork('character').nextFloat() * 100;
     let msg, dmg = 0;
 
     const mult = getSuitMultiplier(p.suit || 'clubs', target.suit);
@@ -203,7 +203,7 @@ function fireMelee(p, range) {
       msg = 'Bar hit.';
     } else if (slot < 90 + bonusRoll) {
       dmg = Math.ceil(3 * mult);
-      p.gold += 10 + Math.floor(Math.random() * 15);
+      p.gold += state.rng.fork('loot').int(10, 24);
       state.visualEffects.push({ x: target.x, y: target.y, radius: 12, alpha: 0.9 });
       msg = '777! Gold blast + Bleed!';
       applyStatus(target, 'bleed', 180);
@@ -223,8 +223,8 @@ function fireMelee(p, range) {
       d1 = 1; d2 = 1;
       qs.snakeEyes = false;
     } else {
-      d1 = Math.ceil(Math.random() * 6);
-      d2 = Math.ceil(Math.random() * 6);
+      d1 = state.rng.fork('character').int(1, 6);
+      d2 = state.rng.fork('character').int(1, 6);
     }
 
     const swingSuit = (d1 + d2) % 2 === 0 ? 'clubs' : 'spades';

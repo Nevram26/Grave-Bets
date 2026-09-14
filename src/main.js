@@ -25,6 +25,7 @@ import { loadData, saveData, loadRun, settleRun } from './storage.js';
 import { calculateProjectileDamage } from './combat-rules.js';
 import { calculateRunPayout, describeRunPayout, unlockCharacter } from './progression-rules.js';
 import { canProjectileHitTarget, recordProjectileHit } from './projectile-rules.js';
+import { createRunRng, createRunSeed } from './rng.js';
 
 const canvas = document.getElementById('gameCanvas');
 
@@ -288,6 +289,12 @@ function startGame(charId) {
 
   const char = CHARACTERS[charId];
   const p = state.player;
+  const seedInput = document.getElementById('run-seed-input');
+  const querySeed = new URLSearchParams(window.location.search).get('seed');
+  const requestedSeed = seedInput.value.trim() || querySeed || createRunSeed();
+  state.rng = createRunRng(requestedSeed);
+  seedInput.value = state.rng.seed;
+  document.getElementById('run-seed-display').textContent = `🎲 Seed: ${state.rng.seed}`;
 
   p.characterId = charId;
   p.suit = char.suit;
@@ -313,7 +320,7 @@ function startGame(charId) {
   p.y = 1500;
 
   if (state.meta.upgrades.startWithRelic) {
-    const r = RELICS[Math.floor(Math.random() * RELICS.length)];
+    const r = state.rng.fork('loot').pick(RELICS);
     p.relics.push(r.id);
     applyRelicEffect(r.id);
   }
@@ -335,7 +342,7 @@ function startGame(charId) {
   document.getElementById('chest-panel').style.display = 'none';
   document.getElementById('actionLog').innerHTML = '';
 
-  state.mapData = generateMapData(state.currentFloor);
+  state.mapData = generateMapData(state.currentFloor, state.rng.fork('map'));
   generateRoom('combat', 'Normal');
 
   document.getElementById('character-select-screen').style.display = 'none';
@@ -358,6 +365,8 @@ const continueSlot = (slot) => {
     refreshLounge({ onContinueSlot: continueSlot });
     return result;
   }
+  document.getElementById('run-seed-input').value = state.rng.seed;
+  document.getElementById('run-seed-display').textContent = `🎲 Seed: ${state.rng.seed}`;
   updateUI();
   startLoop();
   return result;
