@@ -5,6 +5,8 @@
 
 ---
 
+> **Written for the browser prototype.** The game is now built in Godot 4.8 (`godot/`), so read "browser flow" as "the game". The checks to run are `tests/rules.gd` and `tests/play.gd`, described in `godot/README.md`; `npm run verify` only covers the old prototype.
+
 # 1. Verification Principle
 
 A gameplay feature is not complete because it renders.

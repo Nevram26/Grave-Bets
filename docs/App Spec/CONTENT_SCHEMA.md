@@ -3,7 +3,7 @@
 
 **Purpose:** Keep gameplay content authorable as data and prevent Codex from scattering balance constants across simulation, UI, and rendering.
 
-The examples below are conceptual JavaScript shapes. Exact syntax may evolve.
+The examples below are conceptual JavaScript shapes from the browser prototype. In Godot the real content is in `godot/data.gd`, which is simpler; use this as a guide to what each kind of content needs.
 
 ---
 

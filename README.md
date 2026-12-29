@@ -1,6 +1,6 @@
 # Grave Bets!
 
-Grave Bets! is a real-time top-down action roguelite set in a cursed casino-dungeon. The player reads enemy patterns, aims with the mouse, dashes through danger, clears rooms, and chooses whether tempting wagers are worth the cost.
+Grave Bets! is a real-time top-down action roguelite set in the House: the casino where you go when you die owing. The player reads enemy patterns, aims with the mouse, dashes through danger, clears rooms, and chooses whether tempting wagers are worth the cost.
 
 **The game is now made in Godot 4.8 and lives in [`godot/`](godot/README.md).** The original browser prototype (`index.html`, `src/`) is kept for reference until the Godot version fully replaces it; new work goes into Godot.
 
@@ -15,18 +15,17 @@ The authoritative product direction is a deliberate, bullet-hell-ish gambling-ri
 - A run should eventually ask the player to cash out safely or continue for a larger, riskier reward.
 - The MVP is one polished character, one biome, 3–5 enemy types, one boss, a branching map, treasure, shop, Danger Room, wagers, and local scoring.
 
-The current prototype contains more legacy content than the MVP needs. It remains useful as a refactoring base, not as the source of future design requirements.
+The browser prototype contains more legacy content than the MVP needs. It remains useful as a refactoring base, not as the source of future design requirements.
 
 ## Source of truth
 
 Read the documents in [docs/App Spec](<docs/App Spec/README_CODEX_HANDOFF.md>) in this order:
 
 1. [Game design](<docs/App Spec/GRAVE_BETS_GAME_DESIGN.md>)
-2. [Architecture and refactor guidance](<docs/App Spec/ARCHITECTURE_AND_REFACTOR.md>)
-3. [Content schema](<docs/App Spec/CONTENT_SCHEMA.md>)
-4. [MVP implementation plan](<docs/App Spec/MVP_IMPLEMENTATION_PLAN.md>)
-5. [Testing and acceptance](<docs/App Spec/TESTING_AND_ACCEPTANCE.md>)
-6. [Current codebase handoff](<docs/App Spec/CODEBASE_HANDOFF.md>)
+2. [Story and tone](<docs/App Spec/STORY.md>)
+3. [Running and changing the game](godot/README.md)
+
+The other documents there were written for the browser prototype and are kept as background.
 
 If older material conflicts with these documents, the App Spec wins. In particular, the project is not grid-based or turn-based; D6 contact combat and cyclic suit-versus-suit damage are legacy concepts scheduled for replacement rather than current requirements.
 

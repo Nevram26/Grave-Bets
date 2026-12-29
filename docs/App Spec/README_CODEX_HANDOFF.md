@@ -1,16 +1,22 @@
-# Grave Bets — Codex Handoff Index
+# Grave Bets: Documentation Index
 
 Use these documents in this order:
 
-1. `GRAVE_BETS_GAME_DESIGN.md` — authoritative game rules and scope.
-2. `ARCHITECTURE_AND_REFACTOR.md` — how to evolve the existing Canvas codebase safely.
-3. `CONTENT_SCHEMA.md` — data contracts for characters, weapons, wagers, relics, rooms, etc.
-4. `MVP_IMPLEMENTATION_PLAN.md` — staged implementation order.
-5. `TESTING_AND_ACCEPTANCE.md` — objective completion gates.
+1. `GRAVE_BETS_GAME_DESIGN.md`: game rules, scope, and what is built today.
+2. `STORY.md`: the world, the characters, the bosses, the ending and the tone.
+3. `../../godot/README.md`: how to run, change and test the game.
+
+Older background, written for the browser prototype:
+
+4. `ARCHITECTURE_AND_REFACTOR.md`: separating simulation, content and presentation.
+5. `CONTENT_SCHEMA.md`: what each kind of content needs.
+6. `MVP_IMPLEMENTATION_PLAN.md`: the original staged plan.
+7. `TESTING_AND_ACCEPTANCE.md`: completion gates.
+8. `CODEBASE_HANDOFF.md`: a map of the browser code.
 
 ## Conflict Rule
 
-If an older `README.md`, `DESIGN.md`, or historical plan describes:
+If a historical plan describes:
 - grid movement;
 - turn/step combat;
 - contact-triggered D6 combat;
@@ -21,13 +27,12 @@ and it conflicts with these documents, **these documents win**.
 ## Current Direction
 
 Grave Bets is a:
-- built in Godot 4.8 (`godot/`), decided 2026-12-29;
 - real-time;
 - top-down;
 - deliberate;
 - bullet-hell-ish;
-- gambling-risk roguelite;
-- played on PC.
+- grim gambling-risk roguelite;
+- played on PC, built in Godot 4.8 (`godot/`).
 
 The HTML/CSS/JavaScript Canvas version is a reference prototype only.
 

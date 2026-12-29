@@ -1,16 +1,33 @@
 # GRAVE BETS!
 ## Authoritative Game Design Specification
 
-**Status:** New source of truth for gameplay direction
-**Target:** PC browser MVP, with controller support planned after MVP
-**Implementation base:** Existing vanilla HTML/CSS/JavaScript Canvas game
+**Status:** Source of truth for gameplay. Story and tone live in [STORY.md](STORY.md).
+**Target:** PC, with controller support planned after MVP
+**Built in:** Godot 4.8, in [`godot/`](../../godot/README.md)
 **Genre:** Real-time top-down action roguelite / bullet-hell / gambling-risk game
-**Visual tone:** Cute/cartoonish macabre pixel art, dark casino fantasy
-**Core fantasy:** Survive a cursed casino-dungeon by fighting well, reading danger, and voluntarily risking run resources for greater power and payout.
+**Tone:** Grim pixel art, bleak with dry humour, dark casino fantasy
+**Core fantasy:** You died owing, and the House bought the debt. Win your way out of a cursed casino by fighting well, reading danger, and voluntarily risking run resources for greater power and payout.
 
 > **Primary design rule:** The player should usually know the risk, choose the risk, and own the consequence.
 
-This document supersedes older grid-based, contact-D6, turn/step, and suit-as-element assumptions wherever they conflict with this specification.
+This document replaces the old root `DESIGN.md` (grid movement, D6 combat, Gold, Juice), which has been removed.
+
+## What is built today
+
+The first floor is playable from start to finish. Exact numbers live in `godot/data.gd`; the ones in this document explain intent.
+
+| Area | In the game | Still missing |
+|---|---|---|
+| Characters | Luciano | Val, Buster, Silas, Roxanne (sprites drawn, not playable) |
+| Enemies | Card Bat, Ghost Dealer, Dice Spider, Bouncer | Enemies for floors 2 to 5 |
+| Bosses | Pitboss Jenkins | The other four |
+| Floors | The Slots; deeper floors reuse it at higher difficulty | Looks for floors 2 to 5 |
+| Rooms | Normal, Elite, Treasure, Shop, Danger, Boss | Sanctuary, rare events |
+| Wagers | 8, covering pre-room, Danger Room and mid-combat | More variety |
+| Relics | 7 | 5 to 10 is the MVP target |
+| Meta | 3 capped upgrades, high scores, seeds, continue | Character unlocks |
+| Combat | Revolver, Derringer, dash | Melee, mana, status effects, weapon variants |
+| Story | None yet | Everything in STORY.md |
 
 ---
 
@@ -57,6 +74,8 @@ Wagers can occur:
 - during combat after a clear gameplay trigger;
 - through character-specific gambling mechanics;
 - through relics, shops, healing, loot, and cash-out decisions.
+
+The story backs this up: the House never lies about the odds, because it doesn't need to.
 
 Forced wagers should be rare and reserved for bosses, curses, or explicitly signposted special content.
 
@@ -109,7 +128,7 @@ A successful run is not necessarily a run taken to the final boss.
 
 ## 3.1 MVP Platform
 
-- PC browser only.
+- PC desktop, built in Godot. A web export may follow.
 - Keyboard + mouse only for MVP.
 - No mobile release target.
 - Controller support is post-MVP, but input architecture should not make it difficult to add later.
@@ -319,6 +338,22 @@ Floor maps may contain:
 - Boss;
 - Elevator/floor transition.
 
+### Floors
+
+| Floor | Name | Boss |
+|---|---|---|
+| 1 | The Slots | Pitboss Jenkins |
+| 2 | The Lounge | The Card-Shark Sisters |
+| 3 | The Vaults | The Centurion |
+| 4 | The VIP Suite | Madam Aurelia |
+| 5 | The Penthouse | Midas Vance |
+
+Floors 2 to 5 are post-MVP. Boss mechanics are in section 14.8.
+
+### Treasure rooms
+
+The chest offers one relic, free. The player may take it or bet it, double or nothing, with the final odds shown; losing also costs half the streak. This replaced paid re-spins, which punished the player without giving them a decision.
+
 ## 6.2 Room Locking
 
 Combat rooms lock on engagement.
@@ -483,6 +518,8 @@ Example design direction:
 | High Roller | streak heavily reduced or reset |
 | All In | reset plus explicit severe penalty |
 
+**Today:** Low costs 1, Medium halves the streak, High Roller and All In wipe it. A streak of 3 pays 1.25x and a streak of 5 pays 1.5x. The curve is `streak_after_loss()` in `godot/run_state.gd`, and it is the main dial for how greedy players get.
+
 Do not make this table a hard-coded global rule. Wager data should be able to override it.
 
 Streak rewards may include temporary and run-long stat gains.
@@ -515,6 +552,8 @@ Luck may influence:
 - rare room weighting;
 - jackpot events;
 - selected character mechanics.
+
+Each Curse costs 5 Luck.
 
 Luck must not remove player agency or make every risky option mathematically automatic.
 
@@ -598,6 +637,8 @@ Example structure:
 **Continue:** higher potential multiplier, no guarantee
 
 Exact conversion values are balance data.
+
+**Today:** a cash-out cage appears every 5 map rows and after the boss. Cashing out turns 10% of your Chips into Soul Chips, and each cage passed adds 25% to that. Dying pays a quarter of the base rate, with no cage bonus.
 
 ---
 
@@ -745,54 +786,60 @@ Each character definition must include:
 - unlock condition;
 - visual asset references.
 
-## 14.2 Luciano — Roulette
+Each character's history, debt and motive is in [STORY.md](STORY.md). Only Luciano is built. The other four are starting points, to be redesigned in play as long as the casino identity survives.
 
-Keep as the default MVP character unless implementation constraints strongly favor another.
+## 14.2 Luciano: Roulette (built)
 
-Design direction:
-- physical ranged;
-- revolver family;
-- roulette-based passive;
-- risk/reward shots or chambers;
-- ammo/reload pressure.
+- **Role:** physical ranged, ammo pressure.
+- **Weapon:** a six-shot revolver loaded at random. Red hits harder, black pierces, green is a jackpot that also pays Chips. The next chambers are always visible.
+- **Secondary:** a weak two-shot Derringer that never runs out, so the player is never stuck.
+- **Active, Russian Roulette:** five rounds at double damage and one that shoots you. Reload to walk away and forfeit the rest.
 
-Exact roulette rules should be tested in the prototype rather than assumed from the old implementation.
+## 14.3 Val: Cards
 
-## 14.3 Val — Cards
+- **Role:** ranged, precise, controls space. The best next character, since she can reuse the shooting that already works.
+- **Weapon:** thrown cards that pierce several enemies.
+- **Passive, Counting Cards:** every fifth card is a Joker with a stronger, wilder effect.
+- **Active, Ante Up:** drags enemies together and traps them in a ring of cards.
 
-Design direction:
-- ranged physical/magic hybrid potential;
-- card projectiles;
-- card manipulation;
-- marked/drawn outcomes;
-- potential future synergy with suit/rank systems.
+## 14.4 Buster: Slots
 
-## 14.4 Buster — Slots
+- **Role:** close-range bruiser, high volatility. Needs melee combat.
+- **Weapon:** a slot-machine gauntlet. Hits spin the reels: cherries, diamonds, sevens or a bust that hurts him.
+- **Passive, Comped Meals:** some results become temporary shielding; a bust clears his debuffs.
+- **Active, Max Bet:** a few seconds of faster attacks and better reels.
 
-Design direction:
-- melee/bruiser;
-- slot-fist identity;
-- combat actions can build reels/symbols;
-- matching outcomes trigger bonuses;
-- high volatility.
+## 14.5 Silas: Dice
 
-## 14.5 Silas — Dice
+- **Role:** heavy, slow, high variance. Needs melee combat.
+- **Weapon:** a chain flail with two iron dice.
+- **Passive, Gambler's Fallacy:** low rolls stack damage onto the next good hit.
+- **Active, Loaded Dice:** forces snake eyes. It hurts him and sends him charging.
 
-Design direction:
-- heavy melee;
-- flail/dice identity;
-- roll manipulation;
-- strong high-variance outcomes.
+## 14.6 Roxanne: Blackjack
 
-## 14.6 Roxanne — Blackjack
+- **Role:** defensive, controlled greed. Needs melee combat.
+- **Weapon:** a greatshield that counts from 1 to 21 as it absorbs hits.
+- **Passive, Insurance Policy:** her last-chance save. The old version protected allies, which a solo game doesn't have, so it needs a new design.
+- **Active, Double Down:** doubles what the shield absorbs. Exactly 21 releases a stunning blast; going over busts and leaves her exposed.
 
-Design direction:
-- defensive or hybrid;
-- shield identity;
-- build toward a target value without busting;
-- controlled greed.
+## 14.7 Unlocks
 
-All are redesignable as long as their core casino identity remains recognizable.
+Starting prices, in Soul Chips: Val 50, Buster 100, Silas 150, Roxanne 250. Not built, and to be rebalanced against real payouts.
+
+## 14.8 Bosses
+
+Every boss has at least two phases, clear warnings, and one mechanic that is its whole identity.
+
+| Boss | Identity | Status |
+|---|---|---|
+| Pitboss Jenkins | Bullet patterns and slams. Overtime at half health, when he offers a wager | Built |
+| The Card-Shark Sisters | One life, two bodies: blade and gun, swapping roles after a warning | Planned |
+| The Centurion | Moving walls that split the room, and a slow charged beam | Planned |
+| Madam Aurelia | Identical copies; the real one flinches when hurt | Planned |
+| Midas Vance | Three phases: a count you must not take past 21, red and black floor tiles, then everything at once | Planned |
+
+Beating Midas leads to the final choice in STORY.md: burn the ledger, or take the chair and start New Game+.
 
 ---
 
@@ -883,19 +930,20 @@ MVP only requires the necessary unlock path(s) for included playable content.
 
 # 18. Pixel Art Direction
 
-The emoji-driven prototype presentation is no longer the desired production direction.
-
 Visual target:
 - pixel art;
-- cartoonishly macabre;
 - dark fantasy casino;
 - readable silhouettes;
-- bright casino effects against dark rooms;
-- grotesque but playful rather than realistic gore.
+- murky light, with colour saved for blood, fire and danger;
+- grim and rotten rather than cute: sunken eyes, bone, dried blood, bad stitching;
+- ugly, but never realistic or lingering gore.
 
-Reference mood:
-- cute/macabre tonal territory similar to Cult of the Lamb;
-- do not copy its characters, UI, assets, or exact style.
+Rules that keep it playable:
+- attack warnings are the brightest thing on screen, always;
+- characters and enemies stand out from the floor, however dark the room is;
+- low-health and hit effects pulse slowly and never strobe.
+
+The mood shaders and the sprite layout are described in [`godot/README.md`](../../godot/README.md).
 
 Visual motifs:
 - graves;
@@ -905,7 +953,7 @@ Visual motifs:
 - cards;
 - dice;
 - chips;
-- gold trim;
+- tarnished gold trim;
 - blood;
 - occult signs;
 - ghostly dealers;
@@ -1039,6 +1087,18 @@ Required:
 - procedural story generation.
 
 Existing prototype content outside MVP may remain functional if it does not block the refactor, but it does not define MVP acceptance.
+
+---
+
+## 21.1 Parked ideas
+
+Kept from the old design because they fit. None is planned.
+
+- **Fountain of Misfortune:** a run of bad luck builds up a hidden counter you can trade for Luck.
+- **Slot Machine Shakedown:** give up 15% of max HP to smash a machine for a sure Luck gain.
+- **Line of Credit:** buy with Chips you don't have; while in debt you take more damage. A strong fit for the story.
+- **The toll:** pay the pitboss to skip the boss, or fight.
+- **Back Alley:** short text events.
 
 ---
 

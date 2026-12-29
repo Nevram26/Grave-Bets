@@ -2,9 +2,11 @@
 
 **Snapshot:** Phase 1 stabilization.
 
-The current implementation is a vanilla HTML/CSS/JavaScript Canvas prototype with a fixed-step simulation. `index.html` loads `src/main.js`, which orchestrates state, input, rooms, enemies, rendering, persistence, and overlays.
+> **This describes the old browser prototype.** For the current game, start at `godot/README.md`.
 
-The App Spec documents in this directory are authoritative. Older root-level `README.md` and `DESIGN.md` describe historical grid/D6 and suit-counter directions and do not define current MVP requirements.
+The prototype is a vanilla HTML/CSS/JavaScript Canvas prototype with a fixed-step simulation. `index.html` loads `src/main.js`, which orchestrates state, input, rooms, enemies, rendering, persistence, and overlays.
+
+The App Spec documents in this directory are authoritative.
 
 ## Main areas
 

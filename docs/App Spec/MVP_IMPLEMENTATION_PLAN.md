@@ -3,6 +3,8 @@
 
 **Goal:** Convert the existing playable browser prototype into one polished vertical MVP of the new real-time gambling-action design without unnecessarily rewriting the working game loop.
 
+> **Written for the browser prototype.** The game is now built in Godot 4.8 (`godot/`), so treat the phases as a checklist of goals and ignore instructions about Canvas, Phaser, TypeScript, `src/` files and `npm`. For what is done, see "What is built today" in the design spec; for what is next, see the open GitHub issues.
+
 This plan is intentionally staged. Codex should complete and verify one phase before beginning the next.
 
 ---
@@ -13,11 +15,12 @@ Before any feature work:
 
 1. Read:
    - `GRAVE_BETS_GAME_DESIGN.md`
+   - `STORY.md`
    - `ARCHITECTURE_AND_REFACTOR.md`
    - `CONTENT_SCHEMA.md`
    - `TESTING_AND_ACCEPTANCE.md`
    - current `CODEBASE_HANDOFF.md`
-2. Treat the new docs as authoritative when older `README.md` / `DESIGN.md` conflict.
+2. Treat these documents as authoritative over anything older.
 3. Keep the current Canvas/fixed-step runtime.
 4. Keep `npm run verify` passing.
 5. Add tests when changing game rules.
