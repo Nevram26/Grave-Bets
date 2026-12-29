@@ -15,22 +15,21 @@ If an older `README.md`, `DESIGN.md`, or historical plan describes:
 - turn/step combat;
 - contact-triggered D6 combat;
 - suits as an elemental damage cycle;
-- Godot as the authoritative runtime;
 
 and it conflicts with these documents, **these documents win**.
 
 ## Current Direction
 
 Grave Bets is a:
-- PC-browser-first;
+- built in Godot 4.8 (`godot/`), decided 2026-12-29;
 - real-time;
 - top-down;
 - deliberate;
 - bullet-hell-ish;
 - gambling-risk roguelite;
-- built on the existing HTML/CSS/JavaScript Canvas runtime.
+- played on PC.
 
-Keep the working game loop. Refactor it instead of replacing it without cause.
+The HTML/CSS/JavaScript Canvas version is a reference prototype only.
 
 ## MVP Rule
 

@@ -5,6 +5,8 @@
 
 ---
 
+> **Superseded in part (2026-12-29):** the runtime is now Godot 4.8, see `godot/README.md`. Advice here about keeping Canvas and individual `src/` files applies only to the old browser prototype. The rules on separating simulation, content data and presentation still apply.
+
 # 1. Architectural Decision
 
 ## Keep the Existing Browser/Canvas Runtime

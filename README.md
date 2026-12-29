@@ -1,8 +1,8 @@
 # Grave Bets!
 
-Grave Bets! is a PC-browser, real-time top-down action roguelite set in a cursed casino-dungeon. The player reads enemy patterns, aims with the mouse, dashes through danger, clears rooms, and chooses whether tempting wagers are worth the cost.
+Grave Bets! is a real-time top-down action roguelite set in a cursed casino-dungeon. The player reads enemy patterns, aims with the mouse, dashes through danger, clears rooms, and chooses whether tempting wagers are worth the cost.
 
-The project is built with vanilla HTML, CSS, JavaScript ES modules, and Canvas. It keeps its fixed-step simulation and long branching-map structure while the prototype is refactored into a focused MVP.
+**The game is now made in Godot 4.8 and lives in [`godot/`](godot/README.md).** The original browser prototype (`index.html`, `src/`) is kept for reference until the Godot version fully replaces it; new work goes into Godot.
 
 ## Current direction
 
@@ -30,7 +30,7 @@ Read the documents in [docs/App Spec](<docs/App Spec/README_CODEX_HANDOFF.md>) i
 
 If older material conflicts with these documents, the App Spec wins. In particular, the project is not grid-based or turn-based; D6 contact combat and cyclic suit-versus-suit damage are legacy concepts scheduled for replacement rather than current requirements.
 
-## Run locally
+## Run the browser prototype
 
 Use a local HTTP server from the repository root so browser modules and `localStorage` behave normally:
 
@@ -52,7 +52,7 @@ The current prototype uses:
 
 These bindings will evolve toward the configurable semantic input model described in the App Spec. Controller support is post-MVP.
 
-## Development checks
+## Browser prototype checks
 
 There are no runtime package dependencies or build step.
 

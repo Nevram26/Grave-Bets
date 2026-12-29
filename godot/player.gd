@@ -1,0 +1,164 @@
+class_name Player
+extends CharacterBody2D
+
+const RADIUS := 5.0
+
+var game: Game
+var aim := Vector2.RIGHT
+var aim_override: Variant = null  # set by tests/play.gd to aim without a mouse
+var dash_left := 0.0
+var dash_cd := 0.0
+var iframes := 0.0
+var fire_cd := 0.0
+var reload_left := 0.0
+var active_cd := 0.0
+var alt_mag: int = Data.DERRINGER.mag
+var alt_cd := 0.0
+var alt_reload := 0.0
+var _dash_vel := Vector2.ZERO
+var _clock := 0.0
+
+@onready var body: Sprite2D = $Body
+@onready var gun: Sprite2D = $Gun
+
+
+func _ready() -> void:
+	Data.dress(body, Data.PLAYER.sprite)
+
+
+func _physics_process(delta: float) -> void:
+	for t in ["dash_cd", "iframes", "fire_cd", "active_cd", "alt_cd"]:
+		set(t, maxf(get(t) - delta, 0.0))
+	aim = ((aim_override if aim_override != null else get_global_mouse_position()) - global_position).normalized()
+	if aim == Vector2.ZERO:
+		aim = Vector2.RIGHT
+	_move(delta)
+	_shoot(delta)
+	_animate(delta)
+
+
+func _move(delta: float) -> void:
+	var dir := Input.get_vector("left", "right", "up", "down")
+	if dash_left > 0.0:
+		dash_left -= delta
+		velocity = _dash_vel
+	else:
+		velocity = velocity.move_toward(dir * Data.PLAYER.speed, 1100.0 * delta)  # ~0.09s to full speed or stop
+		if Input.is_action_just_pressed("dash") and dash_cd <= 0.0:
+			_dash_vel = (dir if dir != Vector2.ZERO else aim).normalized() * Data.PLAYER.dash_dist / Data.PLAYER.dash_time
+			dash_left = Data.PLAYER.dash_time
+			dash_cd = Data.PLAYER.dash_cd
+			iframes = maxf(iframes, Data.PLAYER.dash_iframes)
+			game.sfx("dash")
+			game.wagers_settled(game.run.wager_event("dash"))
+	move_and_slide()
+
+
+func _shoot(delta: float) -> void:
+	var run := game.run
+	if reload_left > 0.0:
+		reload_left -= delta
+		if reload_left <= 0.0:
+			run.reload()
+			game.sfx("reload")
+	elif Input.is_action_just_pressed("reload"):
+		start_reload()
+	elif Input.is_action_pressed("fire") and fire_cd <= 0.0:
+		fire_cd = Data.REVOLVER.cd
+		if run.cylinder.is_empty():
+			if run.reserve > 0:
+				start_reload()
+			elif Input.is_action_just_pressed("fire"):
+				game.sfx("empty")
+				game.ui.toast("Out of ammo! Right click fires the Derringer.")
+		else:
+			_fire_chamber(run.fire())
+
+	if alt_reload > 0.0:
+		alt_reload -= delta
+		if alt_reload <= 0.0:
+			alt_mag = Data.DERRINGER.mag
+	elif Input.is_action_pressed("fire2") and alt_cd <= 0.0:
+		alt_cd = Data.DERRINGER.cd
+		alt_mag -= 1
+		if alt_mag <= 0:
+			alt_reload = Data.DERRINGER.reload
+		var b := game.bullets.add(muzzle(), aim, Data.DERRINGER.speed, roundi(Data.DERRINGER.damage * run.damage_mult()), false)
+		b.color = Color("9fd8ff")
+		game.sfx("shoot2")
+
+
+func start_reload() -> void:
+	var run := game.run
+	if reload_left <= 0.0 and run.reserve > 0 and (run.russian or run.cylinder.size() < Data.REVOLVER.mag):
+		reload_left = Data.REVOLVER.reload * (1.0 - 0.06 * int(Save.meta.upgrades.get("reload", 0)))
+
+
+func _fire_chamber(c: String) -> void:
+	if c == "skull":
+		game.ui.toast("BANG. That one was yours.", Color("ff5a4f"))
+		game.shake(6.0)
+		hurt(Data.SKULL_DAMAGE, true)
+		return
+	var dmg := roundi(Data.REVOLVER.damage * Data.CHAMBERS[c].mult * game.run.damage_mult())
+	var angles := [0.0]
+	if game.run.has("split_hand") and game.run.shots % 3 == 0:
+		angles = [0.0, -0.22, 0.22]
+	for a: float in angles:
+		var b := game.bullets.add(muzzle(), aim.rotated(a), Data.REVOLVER.speed, dmg, false)
+		b.chamber = c
+		b.color = Data.CHAMBERS[c].color
+		b.pierce = c == "black"
+	game.sfx("shoot")
+	game.shake(3.0 if c == "green" else 1.2)
+	gun.offset.x -= 14.0
+
+
+func muzzle() -> Vector2:
+	return global_position + aim * 7.0
+
+
+func use_active() -> void:
+	if active_cd > 0.0:
+		return
+	active_cd = Data.PLAYER.active_cd
+	reload_left = 0.0
+	game.run.spin_russian()
+	game.sfx("spin")
+	game.ui.toast("Russian Roulette: 5 rounds at 2x, 1 is yours. Reload to walk away.", Color("ffb02e"))
+
+
+func on_graze() -> void:
+	var run := game.run
+	if run.has("close_shave") and run.reserve > 0 and run.cylinder.size() < Data.REVOLVER.mag:
+		run.reserve -= 1
+		run.cylinder.append("red")
+		game.sfx("chip")
+
+
+## Returns true if the hit landed. `forced` is self-inflicted: it ignores i-frames and wagers.
+func hurt(dmg: int, forced := false) -> bool:
+	if game.run.hp <= 0 or (iframes > 0.0 and not forced):
+		return false
+	game.run.take_damage(dmg)
+	iframes = Data.PLAYER.hurt_iframes
+	game.sfx("hurt")
+	game.shake(5.0)
+	game.pain = 1.0
+	if game.run.hp <= 0:
+		game.die.call_deferred()
+	elif not forced:
+		game.wagers_settled(game.run.wager_event("hit"))
+	return true
+
+
+func _animate(delta: float) -> void:
+	_clock += delta
+	body.frame = Data.frame("hurt", 0.0) if iframes > Data.PLAYER.hurt_iframes - 0.18 else Data.loop("walk" if velocity.length() > 10.0 else "idle", _clock)
+	body.flip_h = aim.x < 0.0
+	body.modulate = Color(1, 1, 1, 0.45) if iframes > 0.0 and fmod(iframes, 0.14) < 0.07 else Color.WHITE
+	gun.offset.x = move_toward(gun.offset.x, 0.0, delta * 120.0)
+	gun.position = aim * 8.0 + Vector2(0, 1)
+	gun.rotation = aim.angle()
+	gun.flip_v = aim.x < 0.0
+	gun.z_index = -1 if aim.y < -0.3 else 1

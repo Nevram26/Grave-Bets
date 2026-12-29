@@ -1,0 +1,227 @@
+class_name Enemy
+extends CharacterBody2D
+## Data-driven enemy: MOVE -> TELEGRAPH -> ACT -> RECOVER. Damage only happens in ACT.
+
+enum { MOVE, TELEGRAPH, ACT, RECOVER }
+const RISE := 0.45  # seconds to climb out of the floor; harmless until then
+const STRIKE := 0.36  # length of the attack animation
+
+var game: Game
+var def: Dictionary
+var hp := 1
+var max_hp := 1
+var elite := false
+var radius := 7.0
+var state := MOVE
+var _timer := 0.0
+var _cd := 0.0
+var _attack: Dictionary
+var _aim := Vector2.RIGHT
+var _phase := 1
+var _flash := 0.0
+var _clock := 0.0
+var _size := 1.0
+var _spawn := RISE
+var _strike := STRIKE
+var _ouch := 0.0
+var _struck := false
+var _shots := 0
+var _strafe := 1.0
+
+@onready var body: Sprite2D = $Body
+
+
+func setup(g: Game, id: String, is_elite: bool, hp_mult: float) -> void:
+	game = g
+	def = Data.ENEMIES[id]
+	elite = is_elite
+	max_hp = roundi(def.hp * hp_mult * (3.0 if elite else 1.0))
+	hp = max_hp
+	_cd = game.run.rng("enemy").randf_range(0.7, 1.6)
+	_strafe = 1.0 if game.run.rng("enemy").randf() < 0.5 else -1.0
+
+
+func _ready() -> void:
+	var s := 2.6 if def.has("boss") else (1.6 if elite else 1.0)
+	_size = s
+	Data.dress(body, def.sprite)
+	if elite:
+		body.scale = Vector2.ONE * s
+	# Stand the feet on the shadow, whatever the frame size.
+	body.position.y = 6.0 * s - (body.texture.get_height() / Data.SHEET / 2.0 - 3.0) * body.scale.y
+	radius = 7.0 * s
+	if elite:
+		body.self_modulate = Color("ffd76a") * Data.FIGURE
+
+
+func _physics_process(delta: float) -> void:
+	_flash = maxf(_flash - delta, 0.0)
+	_ouch = maxf(_ouch - delta, 0.0)
+	_strike += delta
+	_spawn = maxf(_spawn - delta, 0.0)
+	var to: Vector2 = game.player.global_position - global_position
+	velocity = Vector2.ZERO
+	match state:
+		MOVE when _spawn <= 0.0:
+			_steer(to)
+			_cd -= delta
+			if _cd <= 0.0:
+				_begin(to)
+		TELEGRAPH:
+			_timer -= delta
+			if _timer <= 0.0:
+				_execute()
+		ACT:
+			_act(delta)
+		RECOVER:
+			_timer -= delta
+			if _timer <= 0.0:
+				state = MOVE
+	move_and_slide()
+	_clock += delta
+	body.frame = _frame()
+	body.flip_h = to.x < 0.0
+	body.modulate = Color(4, 4, 4) if _flash > 0.0 else Color.WHITE
+	queue_redraw()
+
+
+func _frame() -> int:
+	if _spawn > 0.0:
+		return Data.frame("death", _spawn / RISE)  # dying in reverse: it climbs out of the floor
+	if state == TELEGRAPH:
+		return Data.frame("windup", 1.0 - _timer / float(_attack.tele))
+	if state == ACT and _attack.shape == "spiral":
+		return Data.loop("attack", _clock)
+	if state == ACT or _strike < STRIKE:
+		return Data.frame("attack", _strike / STRIKE)
+	if _ouch > 0.0:
+		return Data.frame("hurt", 0.0)
+	return Data.loop("walk" if velocity.length() > 5.0 else "idle", _clock)
+
+
+func _steer(to: Vector2) -> void:
+	var dist := to.length()
+	var dir := to / maxf(dist, 0.01)
+	var move := dir if dist > def.keep + 12.0 else (-dir if dist < def.keep - 12.0 else dir.orthogonal() * _strafe)
+	for other: Enemy in game.enemies:  # keep a crowd from stacking into one sprite
+		var gap := global_position - other.global_position
+		if other != self and gap.length() < radius + other.radius + 4.0:
+			move += gap.normalized() * 0.8
+	velocity = move.limit_length() * def.speed
+	if get_slide_collision_count() > 0:
+		_strafe = -_strafe
+
+
+func _begin(to: Vector2) -> void:
+	var ids: Array = def.phase2 if _phase == 2 and def.has("phase2") else def.attacks
+	ids = ids.filter(func(a): return to.length() <= Data.ATTACKS[a].range)
+	if ids.is_empty():
+		return
+	_attack = Data.ATTACKS[game.run.pick("enemy", ids)]
+	_aim = to.normalized()  # locked now, so sidestepping the telegraph works
+	_timer = _attack.tele
+	state = TELEGRAPH
+	game.sfx("windup")
+
+
+func _execute() -> void:
+	state = ACT
+	_strike = 0.0
+	_struck = false
+	_shots = 0
+	match _attack.shape:
+		"fan":
+			var arc := deg_to_rad(_attack.arc)
+			for i: int in _attack.count:
+				_shoot(_aim.rotated(-arc / 2 + arc * i / (_attack.count - 1)), i)
+			_recover()
+		"ring":
+			for i: int in _attack.count:
+				_shoot(_aim.rotated(TAU * (i + 0.5) / _attack.count), i)
+			_recover()
+		"slam":
+			if global_position.distance_to(game.player.global_position) <= _attack.radius + Player.RADIUS:
+				game.player.hurt(_attack.dmg)
+			game.sfx("slam")
+			game.shake(4.0)
+			_recover()
+		"lunge":
+			_timer = _attack.dist / _attack.speed
+		"spiral":
+			_timer = _attack.time
+
+
+func _act(delta: float) -> void:
+	_timer -= delta
+	match _attack.shape:
+		"lunge":
+			velocity = _aim * _attack.speed
+			if not _struck and global_position.distance_to(game.player.global_position) < radius + Player.RADIUS:
+				_struck = game.player.hurt(_attack.dmg)
+		"spiral":
+			var due := int((1.0 - maxf(_timer, 0.0) / _attack.time) * _attack.count)
+			while _shots < due:
+				_shoot(_aim.rotated(_shots * 0.62), _shots)
+				_shots += 1
+	if _timer <= 0.0:
+		_recover()
+
+
+func _recover() -> void:
+	state = RECOVER
+	_timer = _attack.recover
+	_cd = _attack.cd * (0.7 if _phase == 2 or elite else 1.0)
+
+
+func _shoot(dir: Vector2, i: int) -> void:
+	var b := game.bullets.add(global_position + dir * radius, dir, _attack.speed, _attack.dmg, true)
+	if _attack.shape != "ring":
+		b.card = Bullets.CARDS[i % 4]
+
+
+func hurt(dmg: int, push := Vector2.ZERO) -> void:
+	if hp <= 0:
+		return
+	hp -= dmg
+	_flash = 0.08
+	_ouch = 0.16
+	game.sfx("hit")
+	game.ui.popup(str(dmg), global_position + Vector2(0, -12), Color.WHITE)
+	if not def.has("boss") and state != ACT:
+		move_and_collide(push * 2.0)
+	if hp <= 0:
+		game.enemy_died(self)
+	elif _phase == 1 and (elite or def.has("boss")) and hp * 2 <= max_hp:
+		_phase = 2
+		game.enemy_phase_two(self)
+
+
+func _draw() -> void:
+	draw_circle(Vector2(0, 6 * _size), radius * 0.8, Color(0, 0, 0, 0.3))
+	if hp < max_hp and not def.has("boss"):
+		var w := radius * 2.0
+		draw_rect(Rect2(-w / 2, -radius - 9, w, 2), Color(0, 0, 0, 0.7))
+		draw_rect(Rect2(-w / 2, -radius - 9, w * hp / max_hp, 2), Color("ff5a4f"))
+	if state != TELEGRAPH:
+		return
+	var t := 1.0 - _timer / float(_attack.tele)
+	var fill := Color(1.0, 0.18, 0.3, 0.12 + 0.25 * t)
+	var line := Color(1.0, 0.45, 0.4, 0.9)
+	match _attack.shape:
+		"lunge":
+			draw_line(Vector2.ZERO, _aim * _attack.dist, fill, radius * 2)
+			draw_line(Vector2.ZERO, _aim * _attack.dist * t, line, 1.5)
+		"fan":
+			var arc := deg_to_rad(_attack.arc)
+			var pts := PackedVector2Array([Vector2.ZERO])
+			for i in 13:
+				pts.append(_aim.rotated(-arc / 2 + arc * i / 12.0) * 70.0)
+			draw_colored_polygon(pts, fill)
+			draw_arc(Vector2.ZERO, 70.0 * t, _aim.angle() - arc / 2, _aim.angle() + arc / 2, 16, line, 1.5)
+		"slam":
+			draw_circle(Vector2.ZERO, _attack.radius, fill)
+			draw_arc(Vector2.ZERO, _attack.radius, 0, TAU, 40, line, 1.5)
+			draw_circle(Vector2.ZERO, _attack.radius * t, fill)
+		_:
+			draw_arc(Vector2.ZERO, radius + 14.0 * (1.0 - t), 0, TAU, 32, line, 2.0)
+			draw_circle(Vector2.ZERO, radius + 4.0, fill)
