@@ -43,7 +43,8 @@ const ENEMIES := {
 	"spider": {"name": "Dice Spider", "sprite": "spider", "hp": 54, "speed": 42.0, "keep": 95.0, "chips": 6, "attacks": ["dice_ring"]},
 	"bouncer": {"name": "Bouncer", "sprite": "bouncer", "hp": 95, "speed": 40.0, "keep": 20.0, "chips": 8, "attacks": ["bouncer_slam"]},
 	"boss": {"name": "Pitboss Jenkins", "sprite": "boss", "hp": 1000, "speed": 36.0, "keep": 80.0, "chips": 120, "boss": true,
-		"attacks": ["boss_fan", "boss_ring", "boss_slam"], "phase2": ["boss_fan", "boss_ring", "boss_slam", "boss_spiral"]},
+		"attacks": ["boss_fan", "boss_ring", "boss_slam"], "phase2": ["boss_fan", "boss_ring", "boss_slam", "boss_spiral"],
+		"lines": {"enter": "We're closing. We're always closing.", "half": "That's overtime, then.", "dead": "Is it... five already?"}},
 }
 const POOL := ["bat", "bat", "dealer", "spider", "bouncer"]
 
@@ -93,6 +94,23 @@ const UPGRADES := {
 	"chips": {"name": "Seed Money", "text": "+20 starting Chips", "max": 3, "cost": 20},
 	"reload": {"name": "Quick Hands", "text": "6% faster reload", "max": 3, "cost": 30},
 }
+
+
+## The House's voice. Polite, tired, never winking: see docs/App Spec/STORY.md, section 3.
+const LINES := {
+	"first": ["You died owing. The House bought the debt.\nPlease, take a seat."],
+	"back_dead": ["Welcome back. We kept your seat warm. Somebody had to.", "Your name is still in the book, sir. It always is.", "You've left some of yourself on the floor. It has been collected."],
+	"back_cash": ["Back already? They do say the first exit is the hardest.", "Your winnings have been noted. So has your return.", "A sensible evening. We'll soon see about that."],
+	"died": ["The House thanks you for your continued custom.", "Do mind the step. You didn't.", "The debt is unchanged. You, less so."],
+	"cashed": ["Smart. They all come back, but smart.", "The clerk counts it twice, and keeps the difference.", "A little more time. Never enough of it."],
+	"decline": ["Of course. It'll be here.", "Quite all right. We have all night.", "Very prudent. How dull for you."],
+	"all_in_lost": ["Such a lovely streak, too."],
+	"shop": ["\"No refunds. No returns. That goes for you as well.\"", "\"The last owner isn't using it.\"", "\"Try not to bleed on the stock.\""],
+}
+
+
+static func line(key: String) -> String:
+	return LINES[key].pick_random()  # cosmetic, so it stays out of the seeded streams
 
 
 static func tile(i: int) -> AtlasTexture:

@@ -70,7 +70,7 @@ func _shoot(delta: float) -> void:
 				start_reload()
 			elif Input.is_action_just_pressed("fire"):
 				game.sfx("empty")
-				game.ui.toast("Out of ammo! Right click fires the Derringer.")
+				game.ui.toast("\"Story of my life.\"  Out of ammo: right click fires the Derringer.")
 		else:
 			_fire_chamber(run.fire())
 
@@ -154,7 +154,7 @@ func hurt(dmg: int, forced := false) -> bool:
 
 func _animate(delta: float) -> void:
 	_clock += delta
-	body.frame = Data.frame("hurt", 0.0) if iframes > Data.PLAYER.hurt_iframes - 0.18 else Data.loop("walk" if velocity.length() > 10.0 else "idle", _clock)
+	body.frame = Data.frame("hurt", 0.0) if game.pain > 0.55 else Data.loop("walk" if velocity.length() > 10.0 else "idle", _clock)
 	body.flip_h = aim.x < 0.0
 	body.modulate = Color(1, 1, 1, 0.45) if iframes > 0.0 and fmod(iframes, 0.14) < 0.07 else Color.WHITE
 	gun.offset.x = move_toward(gun.offset.x, 0.0, delta * 120.0)

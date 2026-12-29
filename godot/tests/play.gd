@@ -112,7 +112,7 @@ func menus() -> void:
 		shot("modal_" + title.to_lower().replace(" ", "_").replace("!", ""))
 		if held:
 			return
-		if title in ["The house wins", "Cashed out"]:
+		if title in ["The House wins", "Cashed out"]:
 			done("")
 		elif title == "GRAVE BETS!":
 			if not before.is_empty():

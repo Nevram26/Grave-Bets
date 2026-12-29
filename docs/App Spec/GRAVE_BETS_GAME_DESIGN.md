@@ -27,7 +27,7 @@ The first floor is playable from start to finish. Exact numbers live in `godot/d
 | Relics | 7 | 5 to 10 is the MVP target |
 | Meta | 3 capped upgrades, high scores, seeds, continue | Character unlocks |
 | Combat | Revolver, Derringer, dash | Melee, mana, status effects, weapon variants |
-| Story | None yet | Everything in STORY.md |
+| Story | House lines on game over, cash-out, shop and wagers; Jenkins speaks | Character lore, relic flavour, endings |
 
 ---
 
@@ -343,7 +343,7 @@ Floor maps may contain:
 | Floor | Name | Boss |
 |---|---|---|
 | 1 | The Slots | Pitboss Jenkins |
-| 2 | The Lounge | The Card-Shark Sisters |
+| 2 | The Parlour | The Card-Shark Sisters |
 | 3 | The Vaults | The Centurion |
 | 4 | The VIP Suite | Madam Aurelia |
 | 5 | The Penthouse | Midas Vance |

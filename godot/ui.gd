@@ -12,6 +12,7 @@ var hud: Control
 var modal: Control
 var map_view: Control
 var _toasts: VBoxContainer
+var _speech: VBoxContainer
 var _timer_bar: ProgressBar
 var _timer := 0.0
 var _on_timeout := Callable()
@@ -39,6 +40,9 @@ func _ready() -> void:
 	_toasts.size = Vector2(800, 0)
 	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_toasts)
+	_speech = _toasts.duplicate()
+	_speech.position.y = 515  # above the wager and [E] prompts
+	add_child(_speech)
 
 
 func _build_theme() -> Theme:
@@ -156,9 +160,9 @@ func _focus_soon(b: Button) -> void:
 	tw.tween_callback(b.grab_focus)
 
 
-func lounge(notice := "") -> void:
+func lounge(notice := "", greeting := "first") -> void:
 	var m := Save.meta
-	var body := "[color=#c9b6cf]A cursed casino. A revolver. Terrible odds.[/color]\n\nSoul Chips: [color=#ffd76a]%d[/color]" % m.soul
+	var body := "[color=#c9b6cf]%s[/color]\n\nSoul Chips: [color=#ffd76a]%d[/color]" % [Data.line(greeting), m.soul]
 	if notice != "":
 		body = "[color=#ff5a4f]%s[/color]\n\n%s" % [notice, body]
 	if not m.scores.is_empty():
@@ -185,7 +189,7 @@ func lounge(notice := "") -> void:
 		buttons.append({"text": "%s %d/%d   %s   %s" % [u.name, lvl, u.max, u.text, "Maxed" if maxed else "%d Soul Chips" % Save.upgrade_cost(id)],
 			"disabled": maxed or m.soul < Save.upgrade_cost(id), "use": func():
 				Save.buy(id)
-				lounge()})
+				lounge("", greeting)})
 	buttons.append({"text": "Quit", "use": func(): get_tree().quit()})
 	var box := show_modal("GRAVE BETS!", body, buttons)
 	box.add_child(seed_box)
@@ -194,6 +198,9 @@ func lounge(notice := "") -> void:
 
 func _plain(s: String) -> String:
 	return s.replace("[", "[lb]")
+
+
+const HOUSE := Color("c9b6cf")  # colour of anything the House says
 
 
 func wager(o: Dictionary, must: bool, done: Callable, secs := 0.0) -> void:
@@ -210,7 +217,10 @@ func wager(o: Dictionary, must: bool, done: Callable, secs := 0.0) -> void:
 		stake += " and 8 HP"
 	var body := "[color=#c9b6cf]%s[/color]\n\n[color=#ff9d5c]STAKE[/color]  %s\n[color=#9fd8ff]CONDITION[/color]  %s\n[color=#4dff9a]PAYOUT[/color]  %d Chips and +1 streak\n[color=#ff5a4f]FAILURE[/color]  %s" % [
 		TIER[o.tier], stake, o.text, o.payout, lose]
-	var no := func(): done.call(false)
+	var no := func():
+		done.call(false)
+		if not must:
+			say(Data.line("decline"))
 	show_modal(o.title, body, [
 		{"text": "Accept the wager", "use": func(): done.call(true)},
 		{"text": "Back to the map" if must else "Decline (no penalty)", "use": no}], secs, no)
@@ -237,7 +247,7 @@ func pause() -> void:
 	show_modal("Paused", "Seed: %s\n\nWASD move   Mouse aim   Left click revolver   Right click Derringer\nSpace dash   R reload   E Russian Roulette / use   F wager   Tab map\n%s" % [
 		_plain(game.run.seed_text), relics], [
 		{"text": "Resume", "use": close},
-		{"text": "Quit to lounge (you restart this room when you continue)", "use": func():
+		{"text": "Quit to the Lounge (you restart this room when you continue)", "use": func():
 			game._set_playing(false)
 			game._clear_room()
 			lounge()}])
@@ -245,12 +255,12 @@ func pause() -> void:
 
 func summary(r: RunState, died: bool, souls: int) -> void:
 	var s := r.stats
-	show_modal("The house wins" if died else "Cashed out", (
-		"Soul Chips earned: [color=#ffd76a]%d[/color]\nFinal score: [color=#ffd76a]%d[/color]\n\n" % [maxi(souls, 0), r.score()]
+	show_modal("The House wins" if died else "Cashed out", (
+		"[color=#c9b6cf]%s[/color]\n\nSoul Chips earned: [color=#ffd76a]%d[/color]\nFinal score: [color=#ffd76a]%d[/color]\n\n" % [Data.line("died" if died else "cashed"), maxi(souls, 0), r.score()]
 		+ "Kills %d   Rooms %d   Elites %d   Bosses %d\nWagers %d   Won %d   Lost %d   Largest %d\nBest streak %d   Chips earned %d   Chips lost %d   Damage taken %d\n\nSeed: %s" % [
 			s.kills, s.rooms, s.elites, s.bosses, s.wagers, s.wagers_won, s.wagers_lost, s.largest_wager,
 			s.best_streak, s.chips_earned, s.chips_lost, s.damage_taken, _plain(r.seed_text)]),
-		[{"text": "Back to the lounge", "use": lounge}])
+		[{"text": "Back to the Lounge", "use": lounge.bind("", "back_dead" if died else "back_cash")}])
 
 
 # --- Map ---
@@ -321,7 +331,7 @@ func show_map() -> void:
 			_side_button(side, "Go deeper: tougher floor, bigger multiplier", func():
 				run.descend()
 				game.open_map())
-		_side_button(side, "Save and quit to lounge", lounge)
+		_side_button(side, "Save and quit to the Lounge", lounge)
 
 
 func _side_button(side: Control, text: String, use: Callable) -> void:
@@ -368,7 +378,18 @@ func _unhandled_input(event: InputEvent) -> void:
 
 # --- HUD ---
 
+## Spoken lines sit at the bottom like subtitles, clear of whoever is talking.
+func say(text: String, color := HOUSE) -> void:
+	for old in _speech.get_children():
+		old.free()
+	_float(text, color, _speech, 3.5)
+
+
 func toast(text: String, color := Color.WHITE) -> void:
+	_float(text, color, _toasts, 2.6)
+
+
+func _float(text: String, color: Color, box: Container, secs: float) -> void:
 	var l := Label.new()
 	l.text = text
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -377,17 +398,17 @@ func toast(text: String, color := Color.WHITE) -> void:
 	l.add_theme_color_override("font_color", color)
 	l.add_theme_color_override("font_outline_color", Color.BLACK)
 	l.add_theme_constant_override("outline_size", 6)
-	_toasts.add_child(l)
-	if _toasts.get_child_count() > 4:
-		_toasts.get_child(0).free()
+	box.add_child(l)
+	if box.get_child_count() > 4:
+		box.get_child(0).free()
 	var tw := l.create_tween()
-	tw.tween_interval(2.6)
+	tw.tween_interval(secs)
 	tw.tween_property(l, "modulate:a", 0.0, 0.5)
 	tw.tween_callback(l.queue_free)
 
 
 func clear_toasts() -> void:
-	for n in _toasts.get_children():
+	for n in _toasts.get_children() + _speech.get_children():
 		n.queue_free()
 
 

@@ -129,6 +129,7 @@ func die() -> void:
 func _end(died: bool) -> void:
 	_set_playing(false)
 	_clear_room()
+	ui.clear_toasts()
 	var souls := Save.settle(run, died)
 	sfx("lose" if died else "win")
 	ui.summary(run, died, souls)
@@ -281,6 +282,7 @@ func _next_wave() -> void:
 		if id == "boss":
 			boss = e
 			sfx("boss")
+			_boss_says(e, "enter")
 
 
 func enemy_died(e: Enemy) -> void:
@@ -303,6 +305,7 @@ func enemy_died(e: Enemy) -> void:
 			mid_offer = {}
 		wagers_settled(run.wager_event("elite_dead"))
 	if e == boss:
+		_boss_says(e, "dead")
 		boss = null
 		run.stats.bosses += 1
 	if enemies.is_empty():
@@ -404,6 +407,7 @@ func _build_shop() -> void:
 	keeper.position = center(Vector2i(DOOR.x, 5))
 	keeper.scale = Vector2.ONE * 1.4
 	layer.add_child(keeper)
+	ui.say(Data.line("shop"))
 	_stock_shop()
 
 
@@ -432,7 +436,7 @@ func _sell(pos: Vector2, icon: String, text: String, cost: int, effect: Callable
 		if no != "":
 			ui.toast(no)
 		elif not run.spend(cost):
-			ui.toast("You need %d Chips." % cost, Color("ff5a4f"))
+			ui.toast("You need %d Chips. He doesn't do credit." % cost, Color("ff5a4f"))
 		else:
 			sfx("accept")
 			effect.call()
@@ -461,7 +465,7 @@ func _build_chest() -> void:
 					ui.toast("DOUBLE! Both relics are yours.", Color("4dff9a"))
 				else:
 					sfx("lose")
-					_empty_chest("Nothing. The house keeps both.")))
+					_empty_chest("Nothing. The House keeps both.")))
 
 
 func _empty_chest(message: String) -> void:
@@ -478,8 +482,14 @@ func _empty_chest(message: String) -> void:
 
 # --- Wagers in combat ---
 
+func _boss_says(e: Enemy, moment: String) -> void:
+	ui.say("%s: \"%s\"" % [e.def.name, e.def.lines[moment]], Color("ff9d5c"))
+
+
 func enemy_phase_two(e: Enemy) -> void:
 	sfx("boss")
+	if e == boss:
+		_boss_says(e, "half")
 	mid_offer = run.make_offer("boss" if e == boss else "elite")
 	if not mid_offer.is_empty():
 		sfx("offer")
@@ -502,6 +512,8 @@ func wagers_settled(results: Array) -> void:
 			sfx("streak" if run.streak in [3, 5] else "win")
 		else:
 			ui.toast("%s LOST  -%d Chips   Streak %d" % [r[0].title, r[0].stake, run.streak], Color("ff5a4f"))
+			if r[0].tier == "all_in":
+				ui.say(Data.line("all_in_lost"))
 			sfx("lose")
 
 

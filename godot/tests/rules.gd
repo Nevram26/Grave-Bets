@@ -211,6 +211,15 @@ func content() -> void:
 	var atlas: TileSetAtlasSource = load("res://art/dungeon_tiles.tres").get_source(0)
 	for t in [40, 29, 45, 65, 64, 82, 72]:  # walls, closed door, cover: everything build_room marks solid
 		ok(atlas.get_tile_data(Vector2i(t % 12, t / 12), 0).get_collision_polygons_count(0) > 0, "tile %d blocks movement" % t)
+	for id in Data.ENEMIES:
+		if Data.ENEMIES[id].has("boss"):
+			for m in ["enter", "half", "dead"]:
+				ok(Data.ENEMIES[id].get("lines", {}).get(m, "") != "", "%s has a line for: %s" % [id, m])
+	for f in ["ui.gd", "game.gd"]:
+		for hit in RegEx.create_from_string('Data\\.line\\("(\\w+)"').search_all(FileAccess.get_file_as_string("res://" + f)):
+			ok(Data.LINES.has(hit.get_string(1)), "House line exists: " + hit.get_string(1))
+	for k in ["first", "back_dead", "back_cash", "died", "cashed"]:
+		ok(not Data.LINES[k].is_empty(), "House line exists: " + k)
 	for id in Data.RELICS:
 		ok(ResourceLoader.exists("res://art/icons/%s.png" % Data.RELICS[id].icon), "relic icon " + id)
 	for t in Data.ROOMS:

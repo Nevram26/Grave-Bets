@@ -3,7 +3,7 @@
 
 **Status:** Source of truth for lore, names and tone. Rules live in [GRAVE_BETS_GAME_DESIGN.md](GRAVE_BETS_GAME_DESIGN.md); if the two disagree about a mechanic, that one wins.
 
-Nothing here is told in the game yet unless it says so.
+In the game so far: the House's lines on game over, cash-out, the shop, wagers and the Lounge, and Jenkins's three lines. The text lives in `LINES` and `ENEMIES` in `godot/data.gd`. Everything else here is still to come.
 
 ---
 
@@ -135,7 +135,7 @@ Nobody told her what was in the pot until it had been collected.
 | Floor | Name | Boss | What it is |
 |---|---|---|---|
 | 1 | The Slots | Pitboss Jenkins | Where the small debts go. Loud, cheap, full. **(In the game)** |
-| 2 | The Lounge | The Card-Shark Sisters | Velvet, smoke, and people who were somebody. |
+| 2 | The Parlour | The Card-Shark Sisters | Velvet, smoke, and people who were somebody. |
 | 3 | The Vaults | The Centurion | What the House is owed, stacked to the ceiling. Not all of it is money. |
 | 4 | The VIP Suite | Madam Aurelia | For guests who can afford to forget why they came. |
 | 5 | The Penthouse | Midas Vance | White, silent and very clean. |
@@ -160,8 +160,6 @@ He isn't angry with you. He would just like to close up.
 Two of the four names Val gave. They share one life between them now, so they take turns: one holds the blade while the other holds the gun. If Val is the one who walks in, they already have a seat ready.
 
 ## The Centurion
-
-*Proposed change: this was "Centurion 9000", a robot. A robot belongs to a different game.*
 
 A guard who locked the doors during a fire, because nobody had paid yet. The House admired that. He is the vault door now: brass, bone, and the keys fused into his hand. The walls move when he breathes.
 
@@ -206,12 +204,12 @@ No cutscenes and no lore dumps. The large narrative system stays out of the MVP 
 | Game over | "The House thanks you for your continued custom." |
 | Cash out | "Smart. They all come back, but smart." |
 | Refusing a wager | "Of course. It'll be here." |
-| Losing All In | "He had such a lovely streak." |
+| Losing All In | "Such a lovely streak, too." |
 | Shopkeeper | "No refunds. No returns. That goes for you as well." |
 | Jenkins, arriving | "We're closing. We're always closing." |
 | Jenkins, half health | "That's overtime, then." |
 | Jenkins, dying | "Is it... five already?" |
-| Luciano, cylinder empty | "Story of my life." |
+| Luciano, out of ammo | "Story of my life." |
 
 ---
 
@@ -219,5 +217,4 @@ No cutscenes and no lore dumps. The large narrative system stays out of the MVP 
 
 - Do the characters ever meet, or does each run belong to one of them alone?
 - What happens to Nico if Luciano takes the chair?
-- Floor 2 and the hub are both called the Lounge. One needs a new name.
 - Who are the other two names on Val's list, and where are they?
