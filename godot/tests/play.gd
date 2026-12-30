@@ -1,5 +1,5 @@
 extends SceneTree
-## Bot that plays the real scene: godot --path godot --script tests/play.gd --fixed-fps 60 -- seed=x [from=row] [until=row] [shots=<dir>] [god] [cash]
+## Bot that plays the real scene: godot --path godot --script tests/play.gd --fixed-fps 60 -- seed=x [from=column] [until=column] [shots=<dir>] [god] [cash] [depth=n]
 ## Presses real input actions and real buttons. Fails if it stalls or never settles a run.
 
 var game: Game
@@ -19,6 +19,7 @@ func _init() -> void:
 	for a in OS.get_cmdline_user_args():
 		args[a.get_slice("=", 0)] = a.get_slice("=", 1)
 	Save.path = "user://test_play_%d.dat" % OS.get_process_id()
+	root.unfocusable = true  # never take the keyboard from whoever is at the computer
 	game = load("res://main.tscn").instantiate()
 	root.add_child.call_deferred(game)
 	physics_frame.connect(_tick)
@@ -30,7 +31,7 @@ func shot(name: String) -> void:
 		held = true  # hold the screen until it has been captured
 		await RenderingServer.frame_post_draw
 		await RenderingServer.frame_post_draw
-		root.get_texture().get_image().save_png("%s/%s.png" % [args.shots, name])
+		root.get_texture().get_image().save_png("%s/%s.png" % [args.shots, name.validate_filename()])
 		held = false
 
 
@@ -76,11 +77,17 @@ func note(s: String) -> void:
 
 func menus() -> void:
 	var ui := game.ui
-	if is_instance_valid(ui.map_view):
+	if is_instance_valid(ui.map_view) and args.has("shots") and not seen.has("climb") and ui.map_view.find_children("*", "Button", true, false).any(func(b): return b.text == "Climb"):
+		if idle > 60:  # after the climb has scrolled
+			shot("climb")
+	elif is_instance_valid(ui.map_view) and press(ui.map_view, "Climb"):
+		pass
+	elif is_instance_valid(ui.map_view):
 		note("map %d.%d" % [game.run.depth, game.run.node])
 		if args.has("from") and not jumped:
 			jumped = true
-			game.run.node = int(args.from) * Data.MAP_COLS - 1
+			game.run.node = int(args.from) * Data.MAP_COLS - 1 if int(args.from) > 0 else -1
+			game.run.depth = int(args.get("depth", 0))
 			game.run.relics = ["split_hand", "marked_chamber"]
 			game.open_map()
 			return
@@ -89,12 +96,12 @@ func menus() -> void:
 			return
 		if before.is_empty() and game.run.node >= 0:
 			before = game.run.to_dict()
-			press(ui.map_view, "Save and quit")
+			press(ui.map_view, "Menu")
 			return
 		if args.has("cash") and press(ui.map_view, "Cash out"):
 			seen["cashed"] = true
 			return
-		shot("map")
+		shot("map" if game.run.node < 0 else "map_%d" % game.run.map[game.run.node].row)
 		if held:
 			return
 		if game.run.at_cage() and game.run.map[game.run.node].type == "Boss":
@@ -112,9 +119,11 @@ func menus() -> void:
 		shot("modal_" + title.to_lower().replace(" ", "_").replace("!", ""))
 		if held:
 			return
+		if press(ui.modal, "Save and quit") or press(ui.modal, "Cash out and end"):
+			return
 		if title in ["The House wins", "Cashed out"]:
 			done("")
-		elif title == "GRAVE BETS!":
+		elif title == "Grave Bets":
 			if not before.is_empty():
 				Save.load_all()  # as after a real restart
 				if not press(ui.modal, "Continue run") or game.run.to_dict() != before:
@@ -132,8 +141,24 @@ func fight() -> void:
 	if args.has("god"):
 		game.run.hp = game.run.max_hp
 	var dir := Vector2.ZERO
-	if game.enemies.is_empty():
-		note("leaving %d %d" % [game.run.node, game.things.size()])
+	for id in game.rooms:
+		if game.rooms[id].seen and id == game.here and game._cam.distance_to(game._camera_target()) < 2.0 and game.fighting == "" and game.choice.is_empty():
+			shot("room_%s_%s" % [game.room_type.to_lower(), id])
+	if not game.choice.is_empty():
+		note("choice %d %s" % [game.run.node, game.here])
+		Input.action_release("fire")
+		if game.choice.armed and game._cam.distance_to(game._camera_target()) < 1.0:
+			shot("choice_" + game.here)
+		var side := 1 if game.run.node % 2 == 0 or game.here == "wheel" else -1
+		p.aim_override = p.position + Vector2.UP * 50
+		seen["rode" if side > 0 else "took"] = true
+		if game.choice.armed:
+			dir = p.position.direction_to(game.choice.at + Vector2(game.choice.dx * side, -6))
+			dir = game.way(p.position, game.choice.at + Vector2(game.choice.dx * side, -6))
+		else:
+			dir = Vector2.DOWN if frame / 90 % 2 else Vector2.UP
+	elif game.enemies.is_empty():
+		note("leaving %d %d %s %s" % [game.run.node, game.things.size(), game.here, game.rooms.values().filter(func(r): return r.done).size()])
 		p.aim_override = p.position + Vector2.UP * 50
 		Input.action_release("fire")
 		var goal: Dictionary = {}
@@ -141,13 +166,20 @@ func fight() -> void:
 			var wanted: bool = t.text.begins_with("Take") or t.text.begins_with("Open") or (t.has("cost") and t.cost <= game.run.chips - 40 and not t.text.begins_with("Reroll") and not (t.text.begins_with("Heal") and game.run.hp >= game.run.max_hp - 30) and not (t.text.contains("rounds") and game.run.reserve > 40))
 			if wanted:
 				goal = t
-		if goal.is_empty() and not game.things.is_empty():
-			goal = game.things.filter(func(t): return t.text == "Leave")[0]
-		if game.room_type in ["Shop", "Treasure"]:
-			shot("room_" + game.room_type.to_lower())
+		if not goal.is_empty() and game.fighting == "" and game.rooms.values().any(func(r): return r.kind == "fight" and not r.done):
+			goal = goal if goal.pos.distance_to(p.position) < 150 else {}  # the chest can wait
+		if goal.is_empty():
+			for id in game.rooms:
+				var r: Dictionary = game.rooms[id]
+				if goal.is_empty() and ((r.kind == "fight" and not r.done) or (r.kind == "event" and not r.seen)):
+					goal = {"pos": r.rect.get_center() if r.kind != "event" else r.rect.position + Vector2(40, 90), "text": id}
+		if goal.is_empty() and game.fighting == "":
+			var out := game.things.filter(func(t): return t.text == "Leave")
+			if not out.is_empty():
+				goal = out[0]
 		if not goal.is_empty():
-			dir = goal.pos - p.position
-			if idle > 60 and idle / 40 % 2:  # walked into cover: step around it
+			dir = game.way(p.position, goal.pos)
+			if idle > 600 and idle / 40 % 2:  # walked into cover: step around it
 				dir = dir.orthogonal() * (1 if idle / 160 % 2 else -1)
 			if goal.pos.distance_to(p.position) < 12 and frame % 15 == 0:
 				act("interact")
@@ -159,7 +191,7 @@ func fight() -> void:
 		note("fight %d %d" % [game.run.node, foe.hp / 20])
 		var to := foe.position - p.position
 		p.aim_override = foe.position
-		dir = to.orthogonal().normalized() * (1 if frame / 150 % 2 else -1) + (to.normalized() * (to.length() - 110) / 60.0).limit_length()
+		dir = game.way(p.position, foe.position) if to.length() > 150 else to.orthogonal().normalized() * (1 if frame / 150 % 2 else -1) + (to.normalized() * (to.length() - 110) / 60.0).limit_length()
 		for b in game.bullets.list:
 			var gap: Vector2 = p.position - b.pos
 			if b.hostile and gap.length() < 34 and gap.dot(b.vel) > 0:

@@ -1,31 +1,107 @@
 class_name Data
-## All tunable content. Characters and enemies use a sheet by name (art/sprites/<name>.png);
-## rooms use a row of art/floors.png; other art uses a tile (art/dungeon.png) or icon name (art/icons/<name>.png).
+## All tunable content. Rooms, HUD and Luciano use art/house (tools/export_house.py); enemies use a sheet by name
+## (art/sprites/<name>.png); relics and shop stock use an icon name (art/icons/<name>.png).
 
-const COLS := 30
-const ROWS := 18
-const MAP_COLS := 4
-const MAP_ROWS := 20
-const CAGE_EVERY := 5  # a cash-out cage after every N map rows
+## The approved palette. Everything on screen is snapped to it: see shaders/palette.gdshader.
+const INK := Color("0b0a14")
+const PAL := {
+	"I": [Color("12121f"), Color("1a1a2e"), Color("25253d"), Color("34344f"), Color("4a4a68"), Color("686886"), Color("8f8fa8")],
+	"V": [Color("2a1a4a"), Color("4a2a86"), Color("6a35c8"), Color("8b5cf6"), Color("c4a8ff")],
+	"B": [Color("3b3230"), Color("6e5f52"), Color("a08e74"), Color("cfc0a0"), Color("f0e6cc")],
+	"G": [Color("2e2014"), Color("5c421f"), Color("8f6a2c"), Color("c4963f"), Color("ecc976")],
+	"R": [Color("240c14"), Color("4a141d"), Color("7c1f28"), Color("b02c30"), Color("e5483c")],
+	"F": [Color("b02c30"), Color("e5483c"), Color("ff8a5c"), Color("ffc46a"), Color("fff3c4")],
+	"N": [Color("143026"), Color("2a6b4c"), Color("5cc98a"), Color("b5f2c0")],
+	"S": [Color("4a3a44"), Color("7a6468"), Color("a89088"), Color("d0b8a4")],
+	"T": [Color("1e3a48"), Color("3a7084"), Color("7fc4cc"), Color("d8f4ee")],
+}
 
-## One look per floor, deepest last; after the last they loop, a little worse each time. See section 18.1 of the design spec.
-## Tiles are the matching row of art/floors.png. `flicker` is how far lamps gutter, `wall_glow` lights the wall features.
-## Optional: `props` is how far cover is lifted out of the dark (1.5), `worn` the share of worn floor tiles (0.05).
+
+static func pal(code: String) -> Color:
+	return PAL[code[0]][int(code[1])]
+
+
+const MAP_COLS := 3  # lanes on the route map
+const MAP_ROWS := 7  # stages before the boss
+const CAGE_EVERY := 2  # the run can be cashed out after every N stages: four times a floor, boss included
+
+## One ledge of the climb each, deepest last; after the last they loop. Only The Slots has approved rooms, so the others
+## reuse them with their ledge's colour (`ramp`: wall panels and carpet), their own rows of furniture and lamp colour.
 const FLOORS := [
-	{"name": "The Slots", "ambient": Color(1.05, 1.03, 1.06), "lamp": Color("9d78f0"), "energy": 0.7, "flicker": 0.55, "wall_glow": Color("7c3aed"),
-		"lantern": Color(0.75, 0.75, 0.75), "fog": Color("6a6480"), "density": 0.2, "drain": 0.2, "vignette": 0.75, "shadow": Color("4f4d56"), "light": Color("f8f4ff")},
-	{"name": "The Parlour", "ambient": Color(1.1, 1.0, 1.1), "lamp": Color("a87ae0"), "energy": 0.6, "flicker": 0.15, "wall_glow": Color("ff1493"),
-		"props": 1.15, "lantern": Color(0.8, 0.7, 0.85), "fog": Color("6c5c94"), "density": 0.26, "drain": 0.0, "vignette": 0.85, "shadow": Color("56465c"), "light": Color("fbeaff")},
-	{"name": "The Vaults", "ambient": Color(1.25, 1.18, 1.02), "lamp": Color("e09a30"), "energy": 0.8, "flicker": 0.3, "wall_glow": Color("b8860b"),
-		"lantern": Color(0.8, 0.72, 0.55), "fog": Color("6b5a34"), "density": 0.06, "drain": 0.1, "vignette": 0.9, "shadow": Color("564c36"), "light": Color("ffeec4")},
-	{"name": "The VIP Suite", "ambient": Color(1.0, 1.06, 0.92), "lamp": Color("93b85a"), "energy": 0.65, "flicker": 0.4, "wall_glow": Color("4a6741"),
-		"lantern": Color(0.62, 0.78, 0.6), "fog": Color("71865a"), "density": 0.55, "drain": 0.2, "vignette": 0.8, "shadow": Color("46543c"), "light": Color("eef6d0")},
-	{"name": "The Penthouse", "ambient": Color(1.0, 1.0, 1.0), "lamp": Color("00bfff"), "energy": 0.12, "flicker": 0.0, "wall_glow": Color("00ffff"),
-		"worn": 0.0, "props": 1.0, "lantern": Color(0.15, 0.15, 0.15), "fog": Color("dfe8ee"), "density": 0.0, "drain": 0.1, "vignette": 0.35, "shadow": Color("5c6064"), "light": Color("fbfdff")},
+	{"name": "The Slots", "sin": "Sloth: nobody gets up", "ink": "V4", "ramp": "R", "rows": "slots", "lamp": "F2"},
+	{"name": "The Parlour", "sin": "Envy: whose hand is better", "ink": "R4", "ramp": "R", "rows": "table", "lamp": "R4"},
+	{"name": "The Vaults", "sin": "Greed: owed, stacked, counted", "ink": "G4", "ramp": "G", "rows": "chips", "lamp": "G4"},
+	{"name": "The VIP Suite", "sin": "Gluttony: never enough", "ink": "N3", "ramp": "N", "rows": "candle", "lamp": "N2"},
+	{"name": "The Penthouse", "sin": "Pride: he cannot leave the chair", "ink": "B4", "ramp": "B", "rows": "pillar", "lamp": "B4"},
 ]
+const RAMPS := "RGNB"  # order of the wall panel rows in art/house/tiles.png
+
+## Height of the part of a piece you bump into, up from its foot. Anything not here is scenery.
+const SOLID := {"slots": 14, "pillar": 12, "table": 16, "wheel": 44, "fountain": 24, "chest": 14, "chips": 8}
+
+## Rooms on a 16 px grid, copied from the approved sketches (docs/sketches/src/scenes.py: stage, choice, boss).
+## rooms: rect in cells, kind, and for fights where the pot is offered (`at`), how far each circle is to the side (`dx`)
+## and where the chips pile up. put: [piece, x, y] in pixels, top left. rows: five places in a row, [x, y, dead one, flip].
+const STAGES := {
+	"house": {
+		"size": Vector2i(84, 47), "start": Vector2(178, 402), "ambient": 0.66,
+		"rooms": {
+			"gate": {"rect": Rect2i(3, 20, 12, 9), "kind": "safe"},
+			"aisles": {"rect": Rect2i(20, 15, 22, 14), "kind": "fight", "at": Vector2(496, 372), "dx": 67, "pot": Vector2(496, 337), "table": true},
+			"event": {"rect": Rect2i(26, 3, 11, 7), "kind": "event"},
+			"wheel": {"rect": Rect2i(47, 16, 18, 13), "kind": "fight", "guard": true, "at": Vector2(896, 363), "dx": 92, "pot": Vector2(896, 350)},
+			"chest": {"rect": Rect2i(50, 35, 12, 8), "kind": "chest"},
+			"back": {"rect": Rect2i(22, 35, 18, 8), "kind": "fight", "at": Vector2(496, 590), "dx": 70, "pot": Vector2(482, 652)},
+			"cage": {"rect": Rect2i(70, 19, 11, 8), "kind": "cage"},
+		},
+		"halls": [Rect2i(15, 23, 5, 3), Rect2i(30, 10, 3, 5), Rect2i(42, 21, 5, 3), Rect2i(30, 29, 3, 6), Rect2i(55, 29, 3, 6), Rect2i(40, 38, 10, 3), Rect2i(65, 22, 5, 3)],
+		"carpets": [Rect2i(5, 23, 10, 4), Rect2i(23, 20, 16, 5), Rect2i(28, 5, 7, 4), Rect2i(50, 19, 12, 8), Rect2i(52, 37, 8, 4), Rect2i(25, 38, 12, 4), Rect2i(72, 23, 7, 3)],
+		"rows": [[352, 260, 3, 0], [528, 260, 1, 1], [352, 404, 0, 0], [528, 404, 4, 1]],
+		"wall": [["gate", 76, 264], ["souls", 336, 207], ["souls", 904, 223], ["cage", 1150, 260]],
+		"put": [["pillar", 384, 288], ["pillar", 608, 288], ["pillar", 768, 272], ["pillar", 1008, 272], ["pillar", 768, 400], ["pillar", 1008, 400],
+			["pillar", 816, 560], ["pillar", 960, 560], ["fountain", 472, 62], ["wheel", 846, 326], ["table", 400, 616], ["table", 512, 616],
+			["candle", 64, 432], ["candle", 208, 326], ["candle2", 1248, 384]],
+		"sconces": [Vector2i(21, 15), Vector2i(29, 15), Vector2i(34, 15), Vector2i(41, 15), Vector2i(27, 3), Vector2i(35, 3), Vector2i(48, 16), Vector2i(56, 16),
+			Vector2i(64, 16), Vector2i(23, 35), Vector2i(28, 35), Vector2i(38, 35), Vector2i(51, 35), Vector2i(60, 35), Vector2i(17, 23), Vector2i(44, 21), Vector2i(67, 22), Vector2i(45, 38)],
+		"lights": [[504, 96, 85, "T2", 1.0], [1216, 320, 120, "", 1.0], [144, 320, 90, "", 1.0], [896, 352, 120, "", 0.7], [896, 624, 70, "", 1.0]],
+		"chest": Vector2(879, 608), "exit": Vector2(1208, 318),
+	},
+	"Shop": {
+		"size": Vector2i(30, 17), "start": Vector2(240, 215), "ambient": 0.6,
+		"rooms": {"shop": {"rect": Rect2i(1, 3, 28, 13), "kind": "safe"}},
+		"halls": [], "carpets": [Rect2i(5, 7, 20, 5)], "rows": [],
+		"wall": [["gate", 192, -16], ["cage", 330, 4], ["souls", 40, 17]],
+		"put": [["pillar", 130, 60], ["pillar", 330, 60], ["candle", 60, 210], ["candle", 400, 210], ["candle2", 170, 218]],
+		"sconces": [Vector2i(2, 3), Vector2i(9, 3), Vector2i(19, 3), Vector2i(28, 3)],
+		"lights": [[240, 140, 140, "", 1.0], [390, 60, 100, "", 1.0]], "exit": Vector2(240, 62),
+	},
+	"Treasure": {
+		"size": Vector2i(30, 17), "start": Vector2(240, 215), "ambient": 0.6,
+		"rooms": {"vault": {"rect": Rect2i(1, 3, 28, 13), "kind": "chest"}},
+		"halls": [], "carpets": [Rect2i(5, 7, 20, 5)], "rows": [[34, 205, 2, 0], [330, 205, 0, 1]],
+		"wall": [["gate", 192, -16], ["souls", 40, 17], ["souls", 350, 17]],
+		"put": [["pillar", 130, 60], ["pillar", 330, 60], ["candle", 190, 122], ["candle", 274, 122]],
+		"sconces": [Vector2i(2, 3), Vector2i(9, 3), Vector2i(19, 3), Vector2i(28, 3)],
+		"lights": [[240, 140, 130, "", 1.0]], "chest": Vector2(223, 128), "exit": Vector2(240, 62),
+	},
+	"Boss": {
+		"size": Vector2i(30, 17), "start": Vector2(240, 222), "ambient": 0.6,
+		"rooms": {"boss": {"rect": Rect2i(1, 3, 28, 13), "kind": "fight"}},
+		"halls": [], "carpets": [Rect2i(8, 5, 14, 10)], "rows": [],
+		"wall": [["gate", 192, -16], ["souls", 40, 17], ["souls", 350, 17]],
+		"put": [["pillar", 40, 60], ["pillar", 416, 60], ["pillar", 40, 150], ["pillar", 416, 150], ["candle", 84, 64], ["candle", 380, 64]],
+		"sconces": [], "lights": [[240, 120, 170, "", 1.0], [120, 195, 70, "", 1.0], [50, 80, 75, "", 1.0], [428, 80, 75, "", 1.0], [50, 170, 75, "", 1.0], [428, 170, 75, "", 1.0]],
+		"exit": Vector2(240, 62),
+	},
+}
+
+## The pot. Every fight you win feeds it; between two fights you take it or let it ride.
+## `up` is the share of health you get up with after a fall that costs you the pot.
+const POT := {"ride": 2, "house": 60, "up": 0.5}
+const TWISTS := {"no_dash": "no dash", "half_ammo": "half ammo"}
 
 const PLAYER := {
-	"sprite": "luciano", "hp": 90, "luck": 10, "chips": 60, "speed": 95.0,
+	"hp": 90, "luck": 10, "chips": 60, "speed": 95.0,
 	"dash_dist": 58.0, "dash_time": 0.15, "dash_iframes": 0.2, "dash_cd": 0.7,
 	"hurt_iframes": 0.7, "active_cd": 12.0,
 }
@@ -34,11 +110,11 @@ const DERRINGER := {"mag": 2, "damage": 10, "cd": 0.3, "reload": 1.2, "speed": 2
 
 ## Roulette chambers. "hot" and "skull" only appear after Russian Roulette (E).
 const CHAMBERS := {
-	"red": {"mult": 1.5, "color": Color("ff5a4f")},
-	"black": {"mult": 1.0, "color": Color("8f8fb0")},  # pierces
-	"green": {"mult": 4.0, "color": Color("4dff9a")},  # jackpot: also pays chips
-	"hot": {"mult": 2.0, "color": Color("ffb02e")},
-	"skull": {"mult": 0.0, "color": Color("ffffff")},
+	"red": {"mult": 1.5},
+	"black": {"mult": 1.0},  # pierces
+	"green": {"mult": 4.0},  # jackpot: also pays chips
+	"hot": {"mult": 2.0},
+	"skull": {"mult": 0.0},
 }
 const SKULL_DAMAGE := 15
 
@@ -64,25 +140,26 @@ const ENEMIES := {
 }
 const POOL := ["bat", "bat", "dealer", "spider", "bouncer"]
 
-## Room type -> enemies per wave, clear reward, chance of a bonus relic, map weight.
+## Stage type -> enemies per wave in each fight, what a won fight adds to the pot, chance of a bonus relic (once a stage), map weight.
 const ROOMS := {
-	"Normal": {"waves": [3, 3], "chips": 15, "relic": 0.0, "weight": 0.5, "icon": "skull"},
-	"Elite": {"waves": [3, 3], "chips": 40, "relic": 0.35, "weight": 0.15, "icon": "mask"},
-	"Treasure": {"waves": [], "chips": 0, "relic": 0.0, "weight": 0.1, "icon": "chest"},
-	"Shop": {"waves": [], "chips": 0, "relic": 0.0, "weight": 0.1, "icon": "pouch"},
-	"Danger": {"waves": [4, 5], "chips": 60, "relic": 0.6, "weight": 0.15, "icon": "pumpkin"},
-	"Boss": {"waves": [1], "chips": 150, "relic": 1.0, "weight": 0.0, "icon": "eyeball"},
+	"Normal": {"waves": [3, 3], "chips": 15, "relic": 0.0, "weight": 0.5, "ink": "B4", "info": ["Connected rooms full of the House staff.", "Every room you clear feeds the pot."]},
+	"Elite": {"waves": [3, 3], "chips": 40, "relic": 1.0, "weight": 0.15, "ink": "R4", "info": ["Connected rooms, one dangerous guard.", "Beat it and pick one of two relics."]},
+	"Treasure": {"waves": [], "chips": 0, "relic": 0.0, "weight": 0.1, "ink": "G4", "info": ["One quiet room with one chest.", "Take what is inside, or bet it."]},
+	"Shop": {"waves": [], "chips": 0, "relic": 0.0, "weight": 0.1, "ink": "T2", "info": ["One quiet room. Rounds, bandages, relics.", "No refunds. That goes for you as well."]},
+	"Danger": {"waves": [4, 5], "chips": 60, "relic": 0.6, "weight": 0.15, "ink": "V4", "info": ["You must bet before the door opens.", "Bigger pots and worse company."]},
+	"Boss": {"waves": [1], "chips": 150, "relic": 1.0, "weight": 0.0, "ink": "R4", "info": ["Pitboss Jenkins is on shift.", "The House starts the pot for you."]},
 }
+const STAGE_CHEST := 30  # Chips in the chest of a connected stage
 
 ## cond: hits (fail when hit more than `limit` times) | dash (fail on dash)
 ##       time (fail when `secs` run out) | elite (kill the elite within `secs`)
 const WAGERS := [
-	{"id": "not_a_scratch", "title": "Not a Scratch", "cat": "room", "tier": "medium", "cond": "hits", "limit": 0, "min": 15, "pct": 0.2, "mult": 3.0, "text": "Clear the room without being hit."},
-	{"id": "beat_the_clock", "title": "Beat the Clock", "cat": "room", "tier": "low", "cond": "time", "secs": 40.0, "min": 10, "pct": 0.12, "mult": 2.2, "text": "Clear the room within 40 seconds."},
-	{"id": "cement_shoes", "title": "Cement Shoes", "cat": "room", "tier": "low", "cond": "dash", "min": 10, "pct": 0.15, "mult": 2.4, "text": "Clear the room without dashing."},
-	{"id": "all_in", "title": "All In", "cat": "room", "tier": "all_in", "cond": "hits", "limit": 1, "min": 40, "pct": 1.0, "mult": 2.5, "streak": 5, "text": "Clear the room and be hit no more than once."},
-	{"id": "graveyard_shift", "title": "Graveyard Shift", "cat": "danger", "tier": "high", "cond": "hits", "limit": 2, "min": 20, "pct": 0.3, "mult": 3.0, "curse": 1, "text": "Clear the Danger Room and be hit no more than twice."},
-	{"id": "last_orders", "title": "Last Orders", "cat": "danger", "tier": "high", "cond": "time", "secs": 55.0, "min": 20, "pct": 0.3, "mult": 3.0, "curse": 1, "text": "Clear the Danger Room within 55 seconds."},
+	{"id": "not_a_scratch", "title": "Not a Scratch", "cat": "room", "tier": "medium", "cond": "hits", "limit": 0, "min": 15, "pct": 0.2, "mult": 3.0, "text": "Win the first fight without being hit."},
+	{"id": "beat_the_clock", "title": "Beat the Clock", "cat": "room", "tier": "low", "cond": "time", "secs": 40.0, "min": 10, "pct": 0.12, "mult": 2.2, "text": "Win the first fight within 40 seconds."},
+	{"id": "cement_shoes", "title": "Cement Shoes", "cat": "room", "tier": "low", "cond": "dash", "min": 10, "pct": 0.15, "mult": 2.4, "text": "Win the first fight without dashing."},
+	{"id": "all_in", "title": "All In", "cat": "room", "tier": "all_in", "cond": "hits", "limit": 1, "min": 40, "pct": 1.0, "mult": 2.5, "streak": 5, "text": "Win the first fight and be hit no more than once."},
+	{"id": "graveyard_shift", "title": "Graveyard Shift", "cat": "danger", "tier": "high", "cond": "hits", "limit": 2, "min": 20, "pct": 0.3, "mult": 3.0, "curse": 1, "text": "Win the first fight and be hit no more than twice."},
+	{"id": "last_orders", "title": "Last Orders", "cat": "danger", "tier": "high", "cond": "time", "secs": 55.0, "min": 20, "pct": 0.3, "mult": 3.0, "curse": 1, "text": "Win the first fight within 55 seconds."},
 	{"id": "bounty", "title": "Bounty", "cat": "elite", "tier": "medium", "cond": "elite", "secs": 12.0, "min": 10, "pct": 0.15, "mult": 2.5, "text": "Finish the wounded elite within 12 seconds."},
 	{"id": "double_down", "title": "Double Down", "cat": "boss", "tier": "high", "cond": "hits", "limit": 2, "min": 20, "pct": 0.3, "mult": 3.5, "text": "Beat Jenkins and be hit no more than twice from here."},
 ]
@@ -92,13 +169,13 @@ const TABLE_LIMIT := 80
 const ALL_IN_LIMIT := 250
 
 const RELICS := {
-	"blood_dividend": {"name": "Blood Dividend", "icon": "blood", "suits": "♥♦", "text": "Accepting a wager costs 8 HP. Wager payouts are 1.5x."},
-	"dead_mans_hand": {"name": "Dead Man's Hand", "icon": "skull", "suits": "♥♠", "text": "At 35% HP or less: +25 Luck and +40% damage. Any lost wager wipes your streak."},
-	"insurance": {"name": "Insurance", "icon": "portrait", "suits": "♦", "text": "Lost wagers refund half their stake."},
-	"split_hand": {"name": "Split Hand", "icon": "shells", "suits": "♣", "text": "Every third revolver shot fires two extra bullets."},
-	"close_shave": {"name": "Close Shave", "icon": "watch", "suits": "♠♣", "text": "Dashing through a bullet loads one round from reserve."},
-	"marked_chamber": {"name": "Marked Chamber", "icon": "eyeball", "suits": "♠", "text": "The last round of every full reload is green."},
-	"house_money": {"name": "House Money", "icon": "coins", "suits": "♦♣", "text": "Kills pay double Chips while a wager is active."},
+	"blood_dividend": {"name": "Blood Dividend", "icon": "blood", "text": "Accepting a wager costs 8 HP. Wager payouts are 1.5x."},
+	"dead_mans_hand": {"name": "Dead Man's Hand", "icon": "skull", "text": "At 35% HP or less: +25 Luck and +40% damage. Any lost wager wipes your streak."},
+	"insurance": {"name": "Insurance", "icon": "portrait", "text": "Lost wagers refund half their stake."},
+	"split_hand": {"name": "Split Hand", "icon": "shells", "text": "Every third revolver shot fires two extra bullets."},
+	"close_shave": {"name": "Close Shave", "icon": "watch", "text": "Dashing through a bullet loads one round from reserve."},
+	"marked_chamber": {"name": "Marked Chamber", "icon": "eyeball", "text": "The last round of every full reload is green."},
+	"house_money": {"name": "House Money", "icon": "coins", "text": "Kills pay double Chips while a wager is active."},
 }
 
 const SHOP := {"ammo": 20, "heal": 25, "relic": 60, "reroll": 15}
@@ -130,10 +207,32 @@ static func line(key: String) -> String:
 
 
 static func tile(x: int, y: int, sheet: Texture2D = preload("res://art/dungeon.png")) -> AtlasTexture:
+	return cell(sheet, Rect2(x * 16, y * 16, 16, 16))
+
+
+static func cell(sheet: Texture2D, region: Rect2) -> AtlasTexture:
 	var t := AtlasTexture.new()
 	t.atlas = sheet
-	t.region = Rect2(x * 16, y * 16, 16, 16)
+	t.region = region
 	return t
+
+
+static var _house := {}
+
+
+## Cached: a texture drawn from _draw() must outlive the frame.
+static func house(id: String) -> Texture2D:
+	if not _house.has(id):
+		_house[id] = load("res://art/house/%s.png" % id)
+	return _house[id]
+
+
+## Cells of art/house/hud.png.
+enum { HEART_EMPTY, HEART_HALF, HEART, CHIP, SOUL, MARKER, BOTTLE, PIP_OFF, PIP, ROUND_OFF, ROUND }
+
+
+static func piece(i: int) -> AtlasTexture:
+	return cell(house("hud"), Rect2(i * 16, 0, 16, 16))
 
 
 ## Every character sheet is a 6 x 6 grid of square frames, facing right: name -> [row, frames, loop fps].
@@ -141,7 +240,7 @@ const SHEET := 6
 const ANIMS := {"idle": [0, 4, 5.0], "walk": [1, 6, 11.0], "windup": [2, 3, 0.0], "attack": [3, 3, 10.0], "hurt": [4, 1, 0.0], "death": [5, 4, 0.0]}
 
 
-const FIGURE := Color(1.65, 1.6, 1.55)  # figures are lifted out of the dark so the grim grade never hides a threat
+const FIGURE := Color(1.65, 1.6, 1.55)  # the older enemy sheets are drawn dark, so they are lifted to match the rooms
 
 
 static func dress(s: Sprite2D, sheet: String) -> void:
@@ -166,7 +265,6 @@ static func loop(anim: String, clock: float) -> int:
 static var _icons := {}
 
 
-## Cached: a texture drawn from _draw() must outlive the frame.
 static func icon(id: String) -> Texture2D:
 	if not _icons.has(id):
 		_icons[id] = load("res://art/icons/%s.png" % id)

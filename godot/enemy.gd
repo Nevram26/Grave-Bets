@@ -103,7 +103,7 @@ func _frame() -> int:
 func _steer(to: Vector2) -> void:
 	var dist := to.length()
 	var dir := to / maxf(dist, 0.01)
-	var move := dir if dist > def.keep + 12.0 else (-dir if dist < def.keep - 12.0 else dir.orthogonal() * _strafe)
+	var move := game.way(global_position, game.player.global_position) if dist > def.keep + 12.0 else (-dir if dist < def.keep - 12.0 else dir.orthogonal() * _strafe)
 	for other: Enemy in game.enemies:  # keep a crowd from stacking into one sprite
 		var gap := global_position - other.global_position
 		if other != self and gap.length() < radius + other.radius + 4.0:
@@ -134,11 +134,11 @@ func _execute() -> void:
 		"fan":
 			var arc := deg_to_rad(_attack.arc)
 			for i: int in _attack.count:
-				_shoot(_aim.rotated(-arc / 2 + arc * i / (_attack.count - 1)), i)
+				_shoot(_aim.rotated(-arc / 2 + arc * i / (_attack.count - 1)))
 			_recover()
 		"ring":
 			for i: int in _attack.count:
-				_shoot(_aim.rotated(TAU * (i + 0.5) / _attack.count), i)
+				_shoot(_aim.rotated(TAU * (i + 0.5) / _attack.count))
 			_recover()
 		"slam":
 			if global_position.distance_to(game.player.global_position) <= _attack.radius + Player.RADIUS:
@@ -162,7 +162,7 @@ func _act(delta: float) -> void:
 		"spiral":
 			var due := int((1.0 - maxf(_timer, 0.0) / _attack.time) * _attack.count)
 			while _shots < due:
-				_shoot(_aim.rotated(_shots * 0.62), _shots)
+				_shoot(_aim.rotated(_shots * 0.62))
 				_shots += 1
 	if _timer <= 0.0:
 		_recover()
@@ -174,10 +174,10 @@ func _recover() -> void:
 	_cd = _attack.cd * (0.7 if _phase == 2 or elite else 1.0)
 
 
-func _shoot(dir: Vector2, i: int) -> void:
+func _shoot(dir: Vector2) -> void:
 	var b := game.bullets.add(global_position + dir * radius, dir, _attack.speed, _attack.dmg, true)
 	if _attack.shape != "ring":
-		b.card = Bullets.CARDS[i % 4]
+		b.violet = true
 
 
 func hurt(dmg: int, push := Vector2.ZERO) -> void:
@@ -187,7 +187,7 @@ func hurt(dmg: int, push := Vector2.ZERO) -> void:
 	_flash = 0.08
 	_ouch = 0.16
 	game.sfx("hit")
-	game.ui.popup(str(dmg), global_position + Vector2(0, -12), Color.WHITE)
+	game.ui.popup(str(dmg), global_position + Vector2(0, -12))
 	if not def.has("boss") and state != ACT:
 		move_and_collide(push * 2.0)
 	if hp <= 0:

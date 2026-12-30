@@ -16,11 +16,11 @@ Open this folder in Godot (`project.godot`) and press F5.
 | File | What it holds |
 |---|---|
 | `data.gd` | All content and balance numbers: enemies, attacks, wagers, relics, rooms, shop |
-| `run_state.gd` | Rules of a run: seeded RNG, map, ammo, wagers, Luck, streak, score |
+| `run_state.gd` | Rules of a run: seeded RNG, map, pot, ammo, wagers, Luck, streak, score |
 | `save.gd` | The save file and one-time settlement |
-| `game.gd` | Rooms, waves, shop, chest, pickups |
+| `game.gd` | Stages and rooms, waves, the pot choice, shop, chests, pickups |
 | `player.gd`, `enemy.gd`, `bullets.gd` | Combat |
-| `ui.gd` | HUD, map, menus |
+| `ui.gd` | HUD, climb, route map, menus |
 
 ## Sprites
 
@@ -33,13 +33,21 @@ drawn but not playable yet.
 
 `python tools/make_sprites.py bat` redraws a sheet from code and **overwrites hand edits** to it.
 
-## Mood
+## The House: rooms, maps and HUD
 
-- `shaders/grim.gdshader`: full-screen grade under the HUD. Drains colour except blood and warnings; darkens and pulses at low health.
-- `shaders/fog.gdshader`: drifting grave mist. `shaders/rot.gdshader`: corpses rot away.
+Everything is drawn on one 480 x 270 grid and shown at whole multiples of it.
 
-Tune them live in the Inspector: `Mood/Grim` and `Fog` in `main.tscn`. `drain`, `vignette`, `grain` and `density` do most of the work.
-`Data.FIGURE` sets how far characters stand out from the dark.
+- `art/house/` holds the approved room, map and HUD pieces. `python tools/export_house.py` redraws them from
+  `docs/sketches/src` and **overwrites hand edits**. `tools/luciano.pxo` is Luciano's sheet for Pixelorama.
+- `Data.STAGES` holds the layouts: rooms, halls, carpets, furniture and lights. `Data.FLOORS` gives each ledge its colour,
+  lamp and rows of furniture. `game.gd` builds a stage from the two.
+- `shaders/palette.gdshader` snaps the finished picture to `Data.PAL`. `shaders/grim.gdshader` bleeds the edges at low
+  health and on a hit. `shaders/rot.gdshader` rots corpses away.
+
+## The pot
+
+Winning a room feeds the pot. Then stand in a circle: take it, or let it ride (it doubles, and the next room has a twist).
+Fall with a pot and you lose it, but get up at half health. Fall without one and the run ends. Numbers are in `Data.POT`.
 
 ## Your call: how much should losing hurt?
 
@@ -55,5 +63,5 @@ godot --headless --path godot --script tests/play.gd --fixed-fps 60 -- seed=a go
 ```
 
 The first checks the rules. The second is a bot that plays the real game; drop `god` to let it die, add `cash` to
-make it leave at the first cage, or `from=18` to start near the boss. After adding files, run
+make it leave at the first cage, or `from=6` to start at the last column before the boss. After adding files, run
 `godot --headless --path godot --import` once.

@@ -17,6 +17,8 @@ func _init() -> void:
 	rng_and_map()
 	ammo()
 	wagers()
+	pot()
+	stages()
 	relics_and_odds()
 	saves()
 	content()
@@ -114,6 +116,83 @@ func wagers() -> void:
 	ok(ids.has("all_in"), "All In unlocks at streak 5")
 
 
+func pot() -> void:
+	var r := RunState.create("pot")
+	var chips := r.chips
+	r.start_stage(0)
+	ok(r.pot == 0 and not r.get_up(), "an empty pot does not save you")
+	r.fight_won(15)
+	ok(r.pot == 15 and r.chips == chips, "a won fight feeds the pot, not your purse")
+	r.next_twist = "half_ammo"
+	var rounds := r.cylinder.size() + r.reserve
+	r.let_it_ride()
+	ok(r.pot == 30 and r.pot_value() == 15, "riding doubles the pot, but the half is not yours until you win")
+	ok(r.mag() == 3 and r.cylinder.size() == 3 and r.cylinder.size() + r.reserve == rounds, "half ammo empties half the cylinder and loses no rounds")
+	r.cylinder = []
+	r.reload()
+	ok(r.cylinder.size() == 3, "and reloads fill half")
+	r.cylinder = []
+	r.spin_russian()
+	ok(r.cylinder.size() == 3 and r.cylinder.count("skull") == 1, "Russian Roulette is halved too")
+	r.fight_won(15)
+	ok(r.pot == 45 and r.pot_value() == 45 and r.twist == "" and r.mag() == 6, "winning ends the twist and makes the whole pot real")
+	ok(r.bank() == 45 and r.pot == 0 and r.chips == chips + 45 and r.bank() == 0, "banking pays once")
+	r.fight_won(20)
+	r.next_twist = "no_dash"
+	r.let_it_ride()
+	ok(r.bank() == 20, "walking out on a ride pays the half you had")
+	r.fight_won(20)
+	r.hp = 0
+	ok(r.get_up() and r.pot == 0 and r.hp == r.max_hp / 2 and r.chips == chips + 65, "a fall costs the pot and some health, never your Chips")
+	r.hp = 0
+	ok(not r.get_up() and r.hp == 0, "the second fall ends it")
+	r.start_stage(r.map.size() - 1)
+	ok(r.pot == Data.POT.house, "the House starts the pot for a boss")
+	r.start_stage(1)
+	ok(r.pot == 0 and r.path == [0, r.map.size() - 1, 1], "a pot never follows you into another stage")
+	for t in r.path:
+		ok(not r.to_dict().has("pot"), "the pot is not saved")
+
+
+## Every room of every layout can be walked to, on every floor, and nothing important sits in the furniture.
+func stages() -> void:
+	var g: Game = load("res://main.tscn").instantiate()
+	for n in ["tiles:Tiles", "shade:Shade", "ground:Ground", "layer:Things", "player:Player", "bullets:Bullets", "camera:Camera", "ui:UI"]:
+		g.set(n.get_slice(":", 0), g.get_node(n.get_slice(":", 1)))
+	g.ui.game = g
+	g.ui._toasts = VBoxContainer.new()
+	g.ui._speech = VBoxContainer.new()
+	g.ui._theme = Theme.new()
+	g.tiles.tile_set = Game._tileset()
+	g.shade.tile_set = g.tiles.tile_set
+	root.add_child(g.ui._toasts)
+	root.add_child(g.ui._speech)
+	g.run = RunState.create("stages")
+	for type in ["Normal", "Shop", "Treasure", "Boss"]:
+		for depth in Data.FLOORS.size():
+			g.run.depth = depth
+			g.room_type = type
+			g._voices = []
+			g.build_stage(type)
+			var spots := [g.plan.exit, g.plan.start]
+			if g.plan.has("chest"):
+				spots.append(g.plan.chest + Vector2(17, 38))
+			for id in g.rooms:
+				var r: Dictionary = g.rooms[id]
+				spots.append(r.rect.position + r.rect.size * Vector2(0.5, 0.9))
+				ok(r.kind != "fight" or type == "Boss" or r.doors.size() % 3 == 0 and r.doors.size() > 0, "%s has doors to shut" % id)
+				if r.has("at"):
+					for side in [-1, 1]:
+						spots.append(r.at + Vector2(r.dx * side, -6))
+						ok(not g.is_solid(spots[-1]), "%s circle is clear on floor %d" % [id, depth])
+			for p: Vector2 in spots:
+				var path := g._paths.get_id_path(g._open_cell(g.plan.start), g._open_cell(p))
+				ok(not path.is_empty() and g.center(path[-1]).distance_to(p) < 24.0, "%s floor %d: %s can be reached" % [type, depth, p])
+	g.ui._toasts.free()
+	g.ui._speech.free()
+	g.free()
+
+
 func relics_and_odds() -> void:
 	var r := RunState.create("relic")
 	var base := r.odds(0.5)
@@ -158,7 +237,7 @@ func saves() -> void:
 	r.chips = 400
 	r.relics = ["insurance"]
 	r.streak = 3
-	r.node = 17
+	r.node = 5  # second column: the first cage
 	r.cleared = true
 	ok(Save.checkpoint(r), "checkpoint writes")
 	Save.load_all()
@@ -171,6 +250,7 @@ func saves() -> void:
 	Save.load_all()
 	ok(Save.run.is_empty() and Save.meta.soul == 50 and Save.meta.scores.size() == 1, "settlement persists and clears the run")
 	ok(Save.buy("chips") and Save.meta.soul == 30 and Save.upgrade_cost("chips") == 40, "upgrades cost Soul Chips")
+	old_saves()
 	ok(RunState.from_dict({"id": "x"}) == null, "an incomplete run is refused")
 	var f := FileAccess.open(Save.path, FileAccess.WRITE)
 	f.store_32(0x47424554)
@@ -185,6 +265,37 @@ func saves() -> void:
 	for name in DirAccess.get_files_at("user://"):
 		if name.begins_with(Save.path.get_file()):
 			DirAccess.remove_absolute("user://" + name)
+
+
+## A version 1 file, as the 20-row map wrote it: nothing carried is lost, and it lands about as far along.
+func old_saves() -> void:
+	var meta := Save.meta.duplicate(true)
+	for node in [-1, 0, 19, 39, 59, 79, 80]:
+		var r := RunState.create("old")
+		r.chips = 321
+		r.relics = ["insurance"]
+		r.hp = 44
+		r.depth = 2
+		r.rng("loot").randf()
+		var d := r.to_dict()
+		for f in ["path", "armor", "drink"]:
+			d.erase(f)
+		d.map = []
+		for i in 80:
+			d.map.append({"type": "Normal", "row": i / 4, "next": [mini(i + 4, 80)]})
+		d.map.append({"type": "Boss", "row": 20, "next": []})
+		d.node = node
+		var f := FileAccess.open(Save.path, FileAccess.WRITE)
+		f.store_32(0x47424554)
+		f.store_var({"version": 1, "meta": meta, "run": d})
+		f.close()
+		ok(Save.load_all() != "" and Save.meta.soul == meta.soul, "an old save says what changed and keeps its Soul Chips")
+		var back := RunState.from_dict(Save.run)
+		ok(back != null and back.id == r.id and back.chips == 321 and back.hp == 44 and back.depth == 2 and back.relics == ["insurance"], "an old run keeps everything carried")
+		ok(back.map.size() == Data.MAP_COLS * Data.MAP_ROWS + 1 and not back.reachable().is_empty() or node == 80 and back.map[back.node].type == "Boss", "and stands on the new map")
+		ok(node < 0 and back.node == -1 or node >= 0 and back.cages_passed() >= mini(2 * 4 + 3, 2 * 4 + (node / 4 + 1) / 5), "with the cages it had passed")
+		ok(back.rng("loot").randf() == r.rng("loot").randf(), "and the same luck ahead")
+	Save.meta = meta
 
 
 func content() -> void:
@@ -209,16 +320,33 @@ func content() -> void:
 			var foot: float = e.body.position.y + (e.body.texture.get_height() / Data.SHEET / 2.0 - 3.0) * e.body.scale.y
 			ok(absf(foot - 6.0 * e._size) < 0.1 and absf(e.body.position.y) < 24.0, id + " stands on its shadow")
 			e.free()
-	var atlas: TileSetAtlasSource = load("res://art/floors.tres").get_source(0)
-	var art: Image = load("res://art/floors.png").get_image()
-	for f in Data.FLOORS.size():
-		for t in Game.LAMP:  # walls, shut door and cover block; floor and the open door don't
-			var solid: bool = t >= Game.WALL and t != Game.DOOR_OPEN
-			ok((atlas.get_tile_data(Vector2i(t, f), 0).get_collision_polygons_count(0) > 0) == solid, "floor %d tile %d blocks movement: %s" % [f, t, solid])
-		for x in 4 * 16:  # attack warnings are red, so the ground must not be
-			for y in 16:
-				var c := art.get_pixel(x, f * 16 + y)
-				ok(c.r - maxf(c.g, c.b) < 0.26, "floor %d ground is not warning red at %d, %d" % [f, x, y])
+	var atlas: TileSetAtlasSource = Game._tileset().get_source(0)
+	var art := Data.house("tiles").get_image()
+	for y in Game.SHADE + 1:
+		for x in (1 if y == Game.SHADE else 6):
+			var solid: bool = y >= Game.WALL_TOP and y != Game.SHADE
+			ok((atlas.get_tile_data(Vector2i(x, y), 0).get_collision_polygons_count(0) > 0) == solid, "tile %d, %d blocks movement: %s" % [x, y, solid])
+	for x in 6 * 16:  # attack warnings are red, so the ground must not be
+		for y in Game.WALL_TOP * 16:
+			var c := art.get_pixel(x, y)
+			ok(c.r - maxf(c.g, c.b) < 0.26, "ground is not warning red at %d, %d" % [x, y])
+	var colors := {Data.INK: true}
+	for ramp in Data.PAL.values():
+		for c in ramp:
+			colors[c] = true
+	for name in DirAccess.get_files_at("res://art/house"):
+		if name.ends_with(".png") and name != "route_dark.png":
+			var im: Image = load("res://art/house/" + name).get_image()
+			var stray := 0
+			for x in im.get_width():
+				for y in im.get_height():
+					var c := im.get_pixel(x, y)
+					stray += int(c.a > 0.0 and not colors.has(Color(c, 1.0))) + int(c.a > 0.0 and c.a < 1.0 and name != "tiles.png")
+			ok(stray == 0 or name == "tiles.png" and stray == 80, "%s: hard edges, approved palette (%d stray)" % [name, stray])
+	for f in Data.FLOORS:
+		for st in Data.STAGES.values():
+			for c in st.carpets:
+				ok(ResourceLoader.exists("res://art/house/carpet_%s_%dx%d.png" % [f.ramp, c.size.x, c.size.y]), "carpet for " + f.name)
 	for id in Data.ENEMIES:
 		if Data.ENEMIES[id].has("boss"):
 			for m in ["enter", "half", "dead"]:
@@ -231,7 +359,7 @@ func content() -> void:
 	for id in Data.RELICS:
 		ok(ResourceLoader.exists("res://art/icons/%s.png" % Data.RELICS[id].icon), "relic icon " + id)
 	for t in Data.ROOMS:
-		ok(ResourceLoader.exists("res://art/icons/%s.png" % Data.ROOMS[t].icon), "room icon " + t)
+		ok(Data.ROOMS[t].info.size() == 2 and (t == "Boss" or GameUI.CHIP.has(t)), "map entry " + t)
 	var ids := {}
 	for w in Data.WAGERS:
 		ok(not ids.has(w.id) and w.cond in ["hits", "time", "dash", "elite"] and w.mult > 1.0, "wager " + w.id)

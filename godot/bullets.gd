@@ -11,16 +11,16 @@ class Bullet:
 	var hostile := false
 	var pierce := false
 	var chamber := ""
-	var color := Color.WHITE
-	var card: Texture2D
+	var violet := false  # fans; the rest are fire
 	var hit: Array = []
 	var grazed := false
 	var life := 5.0
 
-const CARDS := [preload("res://art/card_spades.png"), preload("res://art/card_hearts.png"),
-	preload("res://art/card_clubs.png"), preload("res://art/card_diamonds.png")]
+const BALLS := preload("res://art/house/balls.png")
+const SLUGS := preload("res://art/house/slugs.png")
+const SLUG := ["green", "red", "black", "hot", "derringer"]  # order of the cells in slugs.png
 
-const EDGE := Color("12060c")  # dark rim, so shots show on any floor
+const EDGE := Color("12060c")  # dark rim, so attack warnings show on any floor
 
 var game: Game
 var list: Array[Bullet] = []
@@ -75,16 +75,8 @@ func _step(b: Bullet, delta: float) -> bool:
 func _draw() -> void:
 	for b in list:
 		if b.hostile:
-			draw_circle(b.pos, b.radius + 3.5, EDGE)
-			draw_circle(b.pos, b.radius + 2.5, Color("ff2e63"))
-			if b.card:
-				draw_set_transform(b.pos, b.vel.angle() + PI / 2, Vector2.ONE * 9.0 / b.card.get_height())
-				draw_texture(b.card, -b.card.get_size() / 2)
-				draw_set_transform(Vector2.ZERO)
-			else:
-				draw_circle(b.pos, b.radius + 0.5, Color("fff1d6"))
+			draw_texture_rect_region(BALLS, Rect2((b.pos - Vector2(6, 6)).round(), Vector2(12, 12)), Rect2(12 if b.violet else 0, 0, 12, 12))
 		else:
-			var tail := b.vel.normalized() * 6.0
-			draw_line(b.pos - tail * 1.2, b.pos + tail * 0.2, EDGE, 5.0)
-			draw_line(b.pos - tail, b.pos, b.color, 3.0)
-			draw_circle(b.pos, 1.5, Color.WHITE)
+			draw_set_transform(b.pos.round(), b.vel.angle())
+			draw_texture_rect_region(SLUGS, Rect2(-11, -3, 15, 7), Rect2(SLUG.find(b.chamber) * 15, 0, 15, 7))
+			draw_set_transform(Vector2.ZERO)

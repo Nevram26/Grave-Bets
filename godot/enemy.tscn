@@ -18,4 +18,5 @@ script = ExtResource("1")
 shape = SubResource("shape")
 
 [node name="Body" type="Sprite2D" parent="."]
+material = SubResource("unlit")
 position = Vector2(0, -2)

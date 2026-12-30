@@ -4,7 +4,7 @@ extends RefCounted
 ## exercise it headless and a checkpoint is just these fields.
 
 const FIELDS := ["id", "seed_text", "hp", "max_hp", "chips", "curses", "streak", "relics", "cylinder", "reserve",
-	"russian", "shots", "depth", "map", "node", "cleared", "offers", "stats"]
+	"russian", "shots", "depth", "map", "node", "path", "cleared", "offers", "armor", "drink", "stats"]
 
 var id := ""
 var seed_text := ""
@@ -21,10 +21,18 @@ var shots := 0
 var depth := 0
 var map: Array = []  # [{type, row, next: [indices]}]
 var node := -1
-var cleared := true
+var path: Array = []  # nodes visited on this floor, in order
+var cleared := true  # this stage is behind you
 var offers := {}  # node -> offer, so reopening a node cannot reroll it
 var stats := {"kills": 0, "rooms": 0, "elites": 0, "bosses": 0, "chips_earned": 0, "chips_lost": 0, "wagers": 0,
 	"wagers_won": 0, "wagers_lost": 0, "largest_wager": 0, "best_streak": 0, "damage_taken": 0}
+var armor := 0  # TODO(Marven): drawn on the HUD, but nothing grants it until its rules are agreed
+var drink := 0  # rooms the drink has left; same
+# The pot is always banked before a checkpoint, so none of this is saved.
+var pot := 0
+var riding := false  # doubled, but not won yet
+var twist := ""  # rule on the fight you let it ride on
+var next_twist := ""  # what the table is offering
 var active: Array = []  # accepted wagers; always empty at a checkpoint
 var _streams := {}
 
@@ -89,6 +97,7 @@ static func from_dict(d: Dictionary) -> RunState:
 func generate_map() -> void:
 	map = []
 	node = -1
+	path = []
 	cleared = true
 	offers = {}
 	var g := rng("map")
@@ -113,6 +122,28 @@ func generate_map() -> void:
 			map[map[i].next[0]].type = "Normal"
 
 
+## Runs saved before the three-lane map (version 1): same floor, about as far along, with at least as many cages passed where possible.
+static func upgrade_v1(d: Dictionary) -> Dictionary:
+	var r := RunState.new()
+	for f in FIELDS:
+		if d.has(f) and typeof(d[f]) == typeof(r.get(f)):
+			r.set(f, d[f])
+	var row := -1
+	if r.node >= 0 and r.node < r.map.size():
+		row = r.map[r.node].row
+	r.generate_map()
+	if row >= 20:
+		r.node = r.map.size() - 1
+	elif row >= 0:
+		r.node = clampi(maxi(roundi((row + 1) * 0.35) - 1, floori((row + 1) / 5.0) * Data.CAGE_EVERY - 1), 0, Data.MAP_ROWS - 1) * Data.MAP_COLS + 1
+	if r.node >= 0:
+		r.path = [r.node]
+	var out := r.to_dict()
+	if d.get("rng") is Dictionary:
+		out.rng.merge(d.rng)
+	return out
+
+
 func reachable() -> Array:
 	if not cleared:
 		return []
@@ -132,18 +163,76 @@ func difficulty() -> float:
 	return 1.0 + 0.4 * depth + (0.03 * map[node].row if node >= 0 else 0.0)
 
 
+# --- The pot ---
+
+func start_stage(i: int) -> void:
+	node = i
+	path.append(i)
+	cleared = false
+	pot = Data.POT.house if map[i].type == "Boss" else 0
+	riding = false
+	twist = ""
+
+
+## A won fight: the ride is won, its twist ends, and the room pays into the pot.
+func fight_won(feed: int) -> void:
+	riding = false
+	twist = ""
+	pot += feed
+
+
+## What the cage pays right now. A doubled pot is only worth half until the next fight is won.
+func pot_value() -> int:
+	return pot / Data.POT.ride if riding else pot
+
+
+func bank() -> int:
+	var paid := pot_value()
+	earn(paid)
+	pot = 0
+	riding = false
+	twist = ""
+	return paid
+
+
+func let_it_ride() -> void:
+	pot *= Data.POT.ride
+	riding = true
+	twist = next_twist
+	if twist == "half_ammo" and not russian:
+		while cylinder.size() > mag():
+			cylinder.pop_back()
+			add_ammo(1)
+
+
+## Falling with a pot costs the pot and some health. Falling with nothing on the table ends the run: false.
+func get_up() -> bool:
+	if pot <= 0:
+		return false
+	stats.chips_lost += pot_value()
+	pot = 0
+	riding = false
+	twist = ""
+	hp = maxi(1, int(max_hp * Data.POT.up))
+	return true
+
+
 # --- Weapon ---
+
+func mag() -> int:
+	return Data.REVOLVER.mag / 2 if twist == "half_ammo" else Data.REVOLVER.mag
+
 
 func reload() -> void:
 	if russian:  # walking away from the table forfeits the loaded rounds
 		cylinder = []
 		russian = false
 	var was_empty := cylinder.is_empty()
-	var n := mini(Data.REVOLVER.mag - cylinder.size(), reserve)
+	var n := maxi(0, mini(mag() - cylinder.size(), reserve))
 	reserve -= n
 	for i in n:
 		cylinder.append(_roll_chamber())
-	if was_empty and n == Data.REVOLVER.mag and has("marked_chamber"):
+	if was_empty and n == mag() and has("marked_chamber"):
 		cylinder[-1] = "green"
 
 
@@ -152,14 +241,14 @@ func _roll_chamber() -> String:
 	return ["green", "red", "black"][rng("character").rand_weighted([green, (1.0 - green) / 2, (1.0 - green) / 2])]
 
 
-## Luciano's active: six double-damage rounds, one of which is for him.
+## Luciano's active: a cylinder of double-damage rounds, one of which is for him.
 func spin_russian() -> void:
 	reserve = mini(reserve + cylinder.filter(func(c): return c != "skull").size() if not russian else reserve, Data.REVOLVER.max_reserve)
 	russian = true
 	cylinder = []
-	for i in Data.REVOLVER.mag:
+	for i in mag():
 		cylinder.append("hot")
-	cylinder[rng("character").randi_range(0, Data.REVOLVER.mag - 1)] = "skull"
+	cylinder[rng("character").randi_range(0, mag() - 1)] = "skull"
 
 
 ## Pops the next chamber, or "" when empty.

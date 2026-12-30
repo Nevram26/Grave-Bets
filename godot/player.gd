@@ -2,8 +2,8 @@ class_name Player
 extends CharacterBody2D
 
 const RADIUS := 5.0
-const HAND := Vector2(4, -2.5)  # where the gun arm pivots, facing right; within RADIUS, so never in a wall
-const GUN_REST := -2.0  # gun.offset.x between shots
+const HAND := Vector2(4, -4)  # where the gun arm pivots, facing right; within RADIUS, so never in a wall
+const GUN_REST := -4.0  # gun.offset.x between shots
 const BARREL := 12  # pixels from HAND to the end of the barrel
 
 var game: Game
@@ -20,14 +20,15 @@ var alt_cd := 0.0
 var alt_reload := 0.0
 var _dash_vel := Vector2.ZERO
 var _clock := 0.0
+var _flash_left := 0.0
 
 @onready var body: Sprite2D = $Body
 @onready var gun: Sprite2D = $Gun
+@onready var flash: Sprite2D = $Gun/Flash
 
 
 func _ready() -> void:
-	Data.dress(body, Data.PLAYER.sprite)
-	gun.self_modulate = Data.FIGURE
+	flash.visible = false
 
 
 func _physics_process(delta: float) -> void:
@@ -58,7 +59,7 @@ func _move(delta: float) -> void:
 		velocity = _dash_vel
 	else:
 		velocity = velocity.move_toward(dir * Data.PLAYER.speed, 1100.0 * delta)  # ~0.09s to full speed or stop
-		if Input.is_action_just_pressed("dash") and dash_cd <= 0.0:
+		if Input.is_action_just_pressed("dash") and dash_cd <= 0.0 and game.run.twist != "no_dash":
 			_dash_vel = (dir if dir != Vector2.ZERO else aim).normalized() * Data.PLAYER.dash_dist / Data.PLAYER.dash_time
 			dash_left = Data.PLAYER.dash_time
 			dash_cd = Data.PLAYER.dash_cd
@@ -98,19 +99,20 @@ func _shoot(delta: float) -> void:
 		if alt_mag <= 0:
 			alt_reload = Data.DERRINGER.reload
 		var b := game.bullets.add(muzzle(), aim, Data.DERRINGER.speed, roundi(Data.DERRINGER.damage * run.damage_mult()), false)
-		b.color = Color("9fd8ff")
+		b.chamber = "derringer"
+		_flash()
 		game.sfx("shoot2")
 
 
 func start_reload() -> void:
 	var run := game.run
-	if reload_left <= 0.0 and run.reserve > 0 and (run.russian or run.cylinder.size() < Data.REVOLVER.mag):
+	if reload_left <= 0.0 and run.reserve > 0 and (run.russian or run.cylinder.size() < run.mag()):
 		reload_left = Data.REVOLVER.reload * (1.0 - 0.06 * int(Save.meta.upgrades.get("reload", 0)))
 
 
 func _fire_chamber(c: String) -> void:
 	if c == "skull":
-		game.ui.toast("BANG. That one was yours.", Color("ff5a4f"))
+		game.ui.toast("BANG. That one was yours.", Data.pal("R4"))
 		game.shake(6.0)
 		hurt(Data.SKULL_DAMAGE, true)
 		return
@@ -121,11 +123,16 @@ func _fire_chamber(c: String) -> void:
 	for a: float in angles:
 		var b := game.bullets.add(muzzle(), aim.rotated(a), Data.REVOLVER.speed, dmg, false)
 		b.chamber = c
-		b.color = Data.CHAMBERS[c].color
 		b.pierce = c == "black"
 	game.sfx("shoot")
 	game.shake(3.0 if c == "green" else 1.2)
 	gun.offset.x = GUN_REST - 3.0
+	_flash()
+
+
+func _flash() -> void:
+	flash.visible = true
+	_flash_left = 0.05
 
 
 ## End of the barrel, or as far along it as is clear: never in a wall, never past a foe at point blank.
@@ -143,17 +150,18 @@ func muzzle() -> Vector2:
 
 func use_active() -> void:
 	if active_cd > 0.0:
+		game.ui.toast("The wheel is still turning: %ds." % ceili(active_cd))
 		return
 	active_cd = Data.PLAYER.active_cd
 	reload_left = 0.0
 	game.run.spin_russian()
 	game.sfx("spin")
-	game.ui.toast("Russian Roulette: 5 rounds at 2x, 1 is yours. Reload to walk away.", Color("ffb02e"))
+	game.ui.toast("Russian Roulette: %d rounds at 2x, 1 is yours. Reload to walk away." % (game.run.mag() - 1), Data.pal("F3"))
 
 
 func on_graze() -> void:
 	var run := game.run
-	if run.has("close_shave") and run.reserve > 0 and run.cylinder.size() < Data.REVOLVER.mag:
+	if run.has("close_shave") and run.reserve > 0 and run.cylinder.size() < run.mag():
 		run.reserve -= 1
 		run.cylinder.append("red")
 		game.sfx("chip")
@@ -177,7 +185,18 @@ func hurt(dmg: int, forced := false) -> bool:
 
 func _animate(delta: float) -> void:
 	_clock += delta
-	body.frame = Data.frame("hurt", 0.0) if game.pain > 0.55 else Data.loop("walk" if velocity.length() > 10.0 else "idle", _clock)
+	if dash_left > 0.0:
+		body.frame = Data.frame("windup", 0.0)  # his sheet keeps the dash there
+	else:
+		body.frame = Data.frame("hurt", 0.0) if game.pain > 0.55 else Data.loop("walk" if velocity.length() > 10.0 else "idle", _clock)
+	gun.visible = dash_left <= 0.0
+	_flash_left -= delta
+	flash.visible = _flash_left > 0.0
 	body.modulate = Color(1, 1, 1, 0.45) if iframes > 0.0 and fmod(iframes, 0.14) < 0.07 else Color.WHITE
 	gun.modulate = body.modulate
 	gun.offset.x = move_toward(gun.offset.x, GUN_REST, delta * 20.0)
+
+
+func _draw() -> void:
+	draw_set_transform(Vector2(0, 6), 0.0, Vector2(12, 4))
+	draw_circle(Vector2.ZERO, 1.0, Color(Data.INK, 0.55))
