@@ -10,3 +10,9 @@ mcp.json
 
 # AI agent skills
 .claude/
+
+# Playwright browser logs
+.playwright-mcp/
+
+# Local design sketches
+docs/sketches/
