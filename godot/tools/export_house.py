@@ -85,7 +85,6 @@ save("souls", room.souls(90, 22, 2))
 save("ring_take", room.ring(74, 38, "G4"))
 save("ring_ride", room.ring(74, 38, "R4"))
 sheet("balls", [room.ball("F"), room.ball("V")], 12, 12)
-save("muzzle", room.muzzle())
 
 
 def slug(c):
@@ -174,20 +173,4 @@ def climb():
 
 save("route", route()); save("route_dark", dark()); save("climb", climb())
 
-# --- Luciano, from his approved poses: 6 x 6 cells of 36 px, rows as in Data.ANIMS ---
-
-idle, run, dash = (sprites.luciano(p) for p in ("idle", "run", "dash"))
-
-
-def shift(im, dy, below=36):
-    """Moves the rows above `below` by dy whole pixels; the rest stays planted."""
-    o = im.copy(); top = im.crop((0, 0, 36, below)); o.paste((0, 0, 0, 0), (0, 0, 36, below + min(dy, 0)))
-    o.paste(top, (0, dy), top); return o
-
-
-sag = shift(idle, 1, 27)
-sheet("luciano", [idle, idle, sag, sag, idle, idle, run, shift(run, -1), idle, run, shift(run, -1), idle,
-    dash, dash, dash, dash, dash, dash, idle, idle, idle, idle, idle, idle, sag, sag, sag, sag, sag, sag,
-    sag, dash, dash, dash, dash, dash], 36, 36, 6)
-s = sprites.revolver(); save("revolver", s.crop((16, 16, 34, 26)))
 print(len(list(OUT.glob("*.png"))), "pieces in", OUT)

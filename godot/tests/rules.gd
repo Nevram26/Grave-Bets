@@ -410,7 +410,7 @@ func content() -> void:
 	for id in Data.ENEMIES:
 		for a in Data.ENEMIES[id].attacks + Data.ENEMIES[id].get("phase2", []):
 			ok(Data.ATTACKS.has(a) and Data.ATTACKS[a].tele >= 0.5, "%s: %s exists and telegraphs" % [id, a])
-	for who in ["luciano", "valerie", "buster", "silas", "roxanne"] + Data.ENEMIES.values().map(func(e): return e.sprite):
+	for who in Data.ENEMIES.values().map(func(e): return e.sprite).filter(func(s): return not Data.Foes.ALL.has(s)):  # redrawn figures are checked below
 		var sheet: Texture2D = load("res://art/sprites/%s.png" % who)
 		ok(sheet != null and sheet.get_width() == sheet.get_height() and sheet.get_width() % Data.SHEET == 0, "sprite sheet " + who)
 		var im := sheet.get_image()

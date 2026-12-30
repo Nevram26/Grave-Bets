@@ -19,7 +19,6 @@ Before any feature work:
    - `ARCHITECTURE_AND_REFACTOR.md`
    - `CONTENT_SCHEMA.md`
    - `TESTING_AND_ACCEPTANCE.md`
-   - current `CODEBASE_HANDOFF.md`
 2. Treat these documents as authoritative over anything older.
 3. Keep the current Canvas/fixed-step runtime.
 4. Keep `npm run verify` passing.

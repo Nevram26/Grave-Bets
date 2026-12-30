@@ -114,7 +114,8 @@ Commands are in [godot/README.md](../../godot/README.md), and rules for AI agent
 
 # Part 2: Original Browser Plan (background)
 
-Written before the move to Godot on 2026-12-29. File names, code samples and advice about Canvas are about the old prototype in `src/`.
+Written before the move to Godot on 2026-12-29. File names, code samples and advice about Canvas are about the old prototype,
+which has been removed. Its files are in the Git history up to commit `c86b3be`.
 Section numbers below are the originals.
 
 # 1. Architectural Decision

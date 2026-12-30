@@ -1,7 +1,7 @@
 """Draws the character and enemy sprite sheets in art/sprites/.
 
-    python tools/make_sprites.py luciano bat     redraw only these
-    python tools/make_sprites.py --all           redraw everything
+    python tools/make_sprites.py bat spider      redraw only these
+    python tools/make_sprites.py --all           redraw every sheet the game still uses
 
 Redrawing overwrites hand edits, so name only the sheets you want.
 Each sheet is a 6 x 6 grid of square frames, facing right, one animation per row:
@@ -466,8 +466,7 @@ def sheet(name):
 
 
 if __name__ == "__main__":
-    names = list(SHEETS) if "--all" in sys.argv else sys.argv[1:]
-    if "--all" in sys.argv: names.append("revolver")
+    names = ["bat", "spider", "boss"] if "--all" in sys.argv else sys.argv[1:]  # the others have been redrawn: see tools/figures
     if not names or any(n not in SHEETS and n != "revolver" for n in names):
         sys.exit(__doc__ + "\nSheets: " + ", ".join(SHEETS) + ", revolver")
     OUT.mkdir(parents=True, exist_ok=True)

@@ -25,12 +25,12 @@ Open this folder in Godot (`project.godot`) and press F5.
 
 ## Sprites
 
-Each character and enemy has a sheet in `art/sprites/`: a 6 x 6 grid of square frames, facing right.
+The Card Bat, Dice Spider and Jenkins each have a sheet in `art/sprites/`: a 6 x 6 grid of square frames, facing right.
 One animation per row: idle (4 frames), walk (6), windup (3), attack (3), hurt (1), death (4). Frames are 24 px, or
 48 px for the boss. The windup row is stretched over the attack's warning time, and enemies spawn by playing their
 death row backwards. Row lengths and speeds are in `Data.ANIMS`.
-Paint over a PNG in any pixel editor and the game picks it up. The players' sheets there are
-old and unused: see `art/luciano/` and `art/heroes/`.
+Paint over a PNG in any pixel editor and the game picks it up. Everyone else has been
+redrawn: see `art/luciano/`, `art/heroes/` and `art/enemies/` below.
 
 `python tools/make_sprites.py bat` redraws a sheet from code and **overwrites hand edits** to it.
 
@@ -39,10 +39,10 @@ old and unused: see `art/luciano/` and `art/heroes/`.
 Everything is drawn on one 480 x 270 grid and shown at whole multiples of it.
 
 - `art/house/` holds the approved room, map and HUD pieces. `python tools/export_house.py` redraws them from
-  `docs/sketches/src` and **overwrites hand edits**. `tools/luciano.pxo` is his old sheet.
+  `docs/sketches/src` and **overwrites hand edits**.
 - `art/luciano/` is Luciano in play. He is drawn in layers so his gun arm turns with the cursor and stays under the scarf:
   body, arm (one picture every 5 degrees), then head. Poses are in `tools/figures/luciano.py`.
-- `art/enemies/` holds the redrawn Ghost Dealer and Bouncer, used instead of their sheets in `art/sprites/`.
+- `art/enemies/` holds the redrawn Ghost Dealer and Bouncer.
 - `art/heroes/` holds the other four players, one sheet each, and Valerie's cards.
   `python tools/figures/export.py` redraws all of these and **overwrites hand edits**.
 - `Data.STAGES` holds the layouts: rooms, halls, carpets, furniture and lights. `Data.FLOORS` gives each ledge its colour,

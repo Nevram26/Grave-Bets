@@ -2,7 +2,7 @@
 
 Grave Bets! is a real-time top-down action roguelite set in the House: the casino where you go when you die owing. The player reads enemy patterns, aims with the mouse, dashes through danger, clears rooms, and chooses whether tempting wagers are worth the cost.
 
-**The game is now made in Godot 4.8 and lives in [`godot/`](godot/README.md).** The original browser prototype (`index.html`, `src/`) is kept for reference until the Godot version fully replaces it; new work goes into Godot.
+**The game is now made in Godot 4.8 and lives in [`godot/`](godot/README.md).** The first version ran in a browser. It has been removed, but is still in the Git history up to commit `c86b3be`.
 
 ## What you can play today
 
@@ -35,7 +35,6 @@ Open `godot/project.godot` in Godot 4.8 and press F5. Controls, art and checks a
 |---|---|
 | `godot/` | The game |
 | `docs/App Spec/` | Design, story and architecture |
-| `index.html`, `src/`, `tests/`, `tools/` | The old browser prototype, for reference |
 
 ## Source of truth
 
@@ -51,36 +50,6 @@ AI agents: read [COLLAB.md](COLLAB.md) before changing anything.
 The other documents there were written for the browser prototype and are kept as background.
 
 If older material conflicts with these documents, the App Spec wins. In particular, the project is not grid-based or turn-based; D6 contact combat and cyclic suit-versus-suit damage are old ideas that were dropped.
-
-## Run the browser prototype
-
-Use a local HTTP server from the repository root so browser modules and `localStorage` behave normally:
-
-```powershell
-python -m http.server 8000
-```
-
-Then open `http://localhost:8000`.
-
-The current prototype uses:
-
-- Move: WASD or arrow keys
-- Aim and primary attack: mouse and left click
-- Dash: Space
-- Active ability or contextual interaction: E
-- Map: Tab
-- Pause: Escape
-- Prototype reset: R
-
-## Browser prototype checks
-
-There are no runtime package dependencies or build step.
-
-```powershell
-npm run verify
-```
-
-This checks JavaScript syntax and runs the Node test suite.
 
 ## The question the game has to answer
 

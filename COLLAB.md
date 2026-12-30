@@ -49,8 +49,7 @@ Parts of these are older than the code. When a document and the code disagree ab
 - Don't commit `output/`, `.godot/`, `__pycache__/`, or anything with a password, key or email address in it.
 
 **Code**
-- Don't add features to the browser version (`index.html`, `src/`). It is there for reference. Ask before deleting it.
-- Don't suggest moving back to the browser, or to another engine.
+- Don't suggest moving back to the browser, or to another engine. The old browser version was removed on purpose.
 - Don't let drawing or menu code decide hits, wagers, payouts or random results.
 - Don't put the same number in two places.
 - Don't add libraries, add-ons or new layers of code for something that might be needed later.

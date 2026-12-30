@@ -12,7 +12,6 @@ Older background, written for the browser prototype:
 5. `CONTENT_SCHEMA.md`: what each kind of content needs.
 6. `MVP_IMPLEMENTATION_PLAN.md`: the original staged plan.
 7. `TESTING_AND_ACCEPTANCE.md`: completion gates.
-8. `CODEBASE_HANDOFF.md`: a map of the browser code.
 
 ## Conflict Rule
 
@@ -34,7 +33,7 @@ Grave Bets is a:
 - grim gambling-risk roguelite;
 - played on PC, built in Godot 4.8 (`godot/`).
 
-The HTML/CSS/JavaScript Canvas version is a reference prototype only.
+The old HTML/CSS/JavaScript version has been removed.
 
 ## MVP Rule
 
