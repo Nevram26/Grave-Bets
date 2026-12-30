@@ -24,6 +24,7 @@ func _init() -> void:
 	relics_and_odds()
 	saves()
 	content()
+	heroes()
 	muzzle()
 	print("%d checks, %d failed" % [count, failed])
 	quit(1 if failed else 0)
@@ -417,6 +418,18 @@ func content() -> void:
 		for a in Data.ANIMS:
 			for i in Data.ANIMS[a][1]:
 				ok(im.get_region(Rect2i(i * n, Data.ANIMS[a][0] * n, n, n)).get_used_rect().has_area(), "%s %s frame %d is drawn" % [who, a, i])
+	var frames := 0
+	for a in Player.Art.ANIMS.values():
+		ok(a[0] == frames, "Luciano's animations follow on")
+		frames += a[1]
+	ok(frames == Player.Art.SHOULDER.size() and frames <= Player.Art.COLS * Player.Art.ROWS, "every frame of Luciano has a shoulder")
+	for who in Data.Foes.ALL:
+		var next := 0
+		for a in Data.ANIMS:
+			var f: Array = Data.Foes.ALL[who].anims[a]
+			ok(Data.frame(a, 0.0, who) == f[0] and Data.frame(a, 1.0, who) == f[0] + f[1].size() - 1, "%s %s plays from first frame to last" % [who, a])
+			next += f[1].size()
+		ok(next <= Data.Foes.COLS * Data.Foes.ALL[who].rows, who + " fits its sheet")
 	for id in Data.ENEMIES:
 		for big in ([false] if Data.ENEMIES[id].has("boss") else [false, true]):
 			var e: Enemy = load("res://enemy.tscn").instantiate()
@@ -424,6 +437,11 @@ func content() -> void:
 			e.elite = big
 			e.body = e.get_node("Body")
 			e._ready()
+			if Data.Foes.ALL.has(e.def.sprite):
+				ok(-e.body.offset == Data.Foes.ALL[e.def.sprite].origin and e.body.position.y == Enemy.GROUND, id + " stands on the ground")
+				ok(e.gap(Vector2(0, -24)) == 0.0 and e.gap(Vector2(60, -24)) == 60.0, id + " can be shot in the chest, not beside it")
+				e.free()
+				continue
 			var foot: float = e.body.position.y + (e.body.texture.get_height() / Data.SHEET / 2.0 - 3.0) * e.body.scale.y
 			ok(absf(foot - 6.0 * e._size) < 0.1 and absf(e.body.position.y) < 24.0, id + " stands on its shadow")
 			e.free()
@@ -473,11 +491,77 @@ func content() -> void:
 		ids[w.id] = true
 
 
+## Every hero's moves are drawn, land inside their own animation, and pay by their own odds.
+func heroes() -> void:
+	for who: String in Data.HEROES:
+		var r := RunState.create("seat", {}, who)
+		ok(r.max_hp == Data.HEROES[who].hp and RunState.from_dict(r.to_dict()).who == who, who + " survives a checkpoint")
+		ok(Data.portrait(who) != null, who + " has a portrait")
+		if who == "luciano":
+			continue
+		ok(not r.twists().any(func(t): return t in Data.GUN_ONLY) and not r.roll_relics(9).any(func(t): return t in Data.GUN_ONLY), who + " is never offered gun relics or twists")
+		var f := Data.figure(who)
+		var next := 0
+		for a in f.anims:
+			ok(f.anims[a][0] == next, "%s %s follows on" % [who, a])
+			next += f.anims[a][1].size()
+		ok(next <= Hero.Art.COLS * f.rows, who + " fits the sheet")
+		var moves: Dictionary = Data.HEROES[who].moves
+		for m: String in moves:
+			if m == "heavy":
+				ok(moves.has(moves.heavy), who + " has a right click")
+				continue
+			var hits: Array = moves[m].get("hits", [])
+			ok(f.anims.has(m) and hits.all(func(h): return h < f.anims[m][1].size()), "%s %s lands inside its animation" % [who, m])
+			if moves[m].has("next") and hits.size():
+				var t: float = f.anims[m][1].slice(0, hits[-1]).reduce(func(a, b): return a + b, 0) / 1000.0
+				ok(moves[m].next > t, "%s %s cannot be cut short before it lands" % [who, m])
+	var run := RunState.create("reels", {}, "buster")
+	var seen := {}
+	for i in 2000:
+		var face := Hero.reel(run, false)
+		seen[face] = seen.get(face, 0) + 1
+		ok(Hero.reel(run, true) != "bust", "Max Bet never busts")
+	ok(seen.size() == 4 and seen.cherry > seen.gem and seen.gem > seen.seven, "the reels favour the small wins")
+	ok(Hero.roll_mult(2, 4) < 0.3 and Hero.roll_mult(8, 4) == 8 / 7.0 * 2.0, "a grudge is only spent on a good roll")
+	var p: Player = load("res://player.tscn").instantiate()
+	p.game = Game.new()
+	p.game.run = RunState.create("table", {}, "roxanne")
+	p.game.ui = GameUI.new()
+	p.game.ui.game = p.game
+	var h := Hero.new()
+	h.p = p
+	h.who = "roxanne"
+	h.def = Data.HEROES.roxanne
+	p.aim = Vector2.RIGHT
+	h.blocking = true
+	for id: String in ["valerie", "buster", "silas", "roxanne"]:
+		h.who = id
+		h.def = Data.HEROES[id]
+		for i in 12:
+			h.thrown = i
+			h._roll_next()
+			var up := h.upcoming()
+			ok(up[0].all(func(c): return c >= 0 and c < 16) and up[1] <= up[2], id + " shows a real cell and no more pips than there are")
+			ok(id != "valerie" or (up[0][0] == 4) == ((i + 1) % 5 == 0), "the Joker shows when it is next")
+	ok(h.guard(10, Vector2(-50, 0)) == 10 and h.count == 0, "nothing is blocked from behind")
+	p.hero = h
+	p._point_at(Vector2(90, 0))
+	h.start("attack")
+	p._point_at(Vector2(-90, 0))
+	ok(p.aim.x > 0.9, "a swing keeps its aim")
+	h.start("attack")
+	ok(p.aim.x < -0.9, "the next swing of a held button turns to the cursor")
+	ok(h.save() and not h.save(), "insurance pays once")
+	h.free()
+	p.game.ui.free()
+	p.game.free()
+	p.free()
+
+
 ## Pressed against a wall or cover on any side, at any angle, shots start in the open and on the aim line.
 func muzzle() -> void:
 	var p: Player = load("res://player.tscn").instantiate()
-	p.body = p.get_node("Body")
-	p.gun = p.get_node("Gun")
 	p.game = Game.new()
 	var mid := p.game.center(Vector2i(10, 10))
 	for wall: Vector2i in [Vector2i(9, 10), Vector2i(11, 10), Vector2i(10, 9), Vector2i(10, 11), Vector2i(9, 9), Vector2i(11, 9), Vector2i(9, 11), Vector2i(11, 11), Vector2i(20, 20)]:
@@ -489,7 +573,7 @@ func muzzle() -> void:
 			var m := p.muzzle()
 			ok(not p.game.is_solid(m), "muzzle clear of wall %s at %d degrees" % [wall, i * 5])
 			ok(absf((target - m).cross(p.aim)) < 0.01, "shot crosses the cursor beside %s at %d degrees" % [wall, i * 5])
-			ok(wall.x < 20 or absf(m.distance_to(p.position + p.gun.position) - Player.BARREL) < 0.01, "in the open, shots leave the end of the barrel")
+			ok(wall.x < 20 or absf(m.distance_to(p.position + p.hand()) - Player.BARREL) < 0.01, "in the open, shots leave the end of the barrel")
 	var foe: Enemy = load("res://enemy.tscn").instantiate()
 	p.game.enemies = [foe]
 	p.game._solid = {}

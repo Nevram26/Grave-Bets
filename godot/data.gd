@@ -124,9 +124,32 @@ const MAX_ARMOR := 2  # markers held at once; each blocks one hit
 const FOUNTAIN := {"cost": 20, "chips": 60, "luck": 5, "max_misfortune": 3, "odds": {"drink": 40, "chips": 25, "armor": 15, "curse": 20}}
 
 const PLAYER := {
-	"hp": 90, "luck": 10, "chips": 60, "speed": 95.0,
+	"luck": 10, "chips": 60,  # health and speed are in HEROES
 	"dash_dist": 58.0, "dash_time": 0.15, "dash_iframes": 0.2, "dash_cd": 0.7,
 	"hurt_iframes": 0.7, "active_cd": 12.0,
+}
+## Who you can play. hits: the frames a move lands on. next: seconds in before another can start. rate: how fast it plays.
+## walk: share of speed kept while it lasts. The rest are read by hero.gd.
+const HEROES := {
+	"luciano": {"name": "Luciano", "hp": 90, "speed": 95.0, "active_cd": 12.0, "text": "revolver, roulette",
+		"keys": "Left click revolver   Right click Derringer   R reload\nE Russian Roulette: five rounds at double, one for you"},
+	"valerie": {"name": "Valerie", "hp": 80, "speed": 100.0, "active_cd": 12.0, "text": "piercing cards",
+		"keys": "Left click throws a card through everyone in line. Every fifth is a Joker.\nE Ante Up: drags them together and pins them",
+		"damage": 20, "joker": 60, "shot": 320.0, "reach": 150.0, "trap": 2.2,
+		"moves": {"attack": {"hits": [2], "walk": 0.8}, "joker": {"hits": [5], "rate": 1.5, "walk": 0.6}, "special": {"hits": [4], "rate": 1.7, "next": 0.9}}},
+	"buster": {"name": "Buster", "hp": 110, "speed": 98.0, "active_cd": 14.0, "text": "slot machine fist",
+		"keys": "Left click: jab, cross, body, haymaker. The haymaker spins the reels: cherries\ncover damage, gems pay, sevens hit hardest, a bust hurts you\nRight click: uppercut, then again to slam   E Max Bet: faster, no busts",
+		"damage": 44, "chain": ["jab", "cross", "body", "attack"], "reels": {"cherry": 1.0, "gem": 1.0, "seven": 2.5, "bust": 0.5}, "comp": 8, "comp_max": 24, "gem": 5, "bust": 5, "hot": 5.0,
+		"moves": {"heavy": "combo", "jab": {"hits": [2], "next": 0.2, "walk": 0.8}, "cross": {"hits": [3], "next": 0.26, "walk": 0.8}, "body": {"hits": [3], "next": 0.31, "walk": 0.8},
+			"attack": {"hits": [6], "rate": 1.6, "next": 0.76}, "combo": {"hits": [3, 9], "rate": 1.4, "next": 0.78, "walk": 0.5}, "slam": {"hits": [5], "rate": 1.2, "next": 0.62}, "special": {"hits": [14], "rate": 2.0, "next": 1.4}}},
+	"silas": {"name": "Silas", "hp": 120, "speed": 84.0, "active_cd": 12.0, "text": "two iron dice on a chain",
+		"keys": "Left click rolls the dice onto someone. Low rolls build a grudge for the next\ngood one. Hold right click to whirl them\nE Loaded Dice: costs 10 health, then he charges with a full grudge",
+		"damage": 80, "spin": 18, "grudge_max": 4, "cost": 10, "charge": 230.0, "charge_damage": 55,
+		"moves": {"heavy": "spin", "attack": {"hits": [11], "rate": 1.35, "next": 1.35, "walk": 0.3}, "spin": {"rate": 1.2, "walk": 0.6}, "special": {"hits": [6], "rate": 1.3, "walk": 0.0}}},
+	"roxanne": {"name": "Roxanne", "hp": 130, "speed": 86.0, "active_cd": 8.0, "text": "a shield that counts to 21",
+		"keys": "Hold right click to block in front: each hit adds your next card to the count.\nLeft click bashes with all of it. 21 clears the table, more breaks the shield\nE Double Down: draw that card now, and the next bash hits twice as hard",
+		"damage": 26, "per_count": 4, "blast": 120,
+		"moves": {"attack": {"hits": [5], "rate": 1.4, "next": 0.68, "walk": 0.6}, "special": {"hits": [8], "rate": 1.4, "walk": 0.0}, "bust": {"walk": 0.6}}},
 }
 const REVOLVER := {"mag": 6, "reserve": 36, "max_reserve": 72, "damage": 18, "cd": 0.22, "reload": 0.9, "speed": 330.0}
 const DERRINGER := {"mag": 2, "damage": 10, "cd": 0.3, "reload": 1.2, "speed": 280.0}  # infinite reserve: no soft-lock
@@ -156,7 +179,7 @@ const ENEMIES := {
 	"bat": {"name": "Card Bat", "sprite": "bat", "hp": 34, "speed": 58.0, "keep": 50.0, "chips": 4, "attacks": ["bat_lunge"]},
 	"dealer": {"name": "Ghost Dealer", "sprite": "dealer", "hp": 46, "speed": 34.0, "keep": 125.0, "chips": 6, "attacks": ["card_fan"]},
 	"spider": {"name": "Dice Spider", "sprite": "spider", "hp": 54, "speed": 42.0, "keep": 95.0, "chips": 6, "attacks": ["dice_ring"]},
-	"bouncer": {"name": "Bouncer", "sprite": "bouncer", "hp": 95, "speed": 40.0, "keep": 20.0, "chips": 8, "attacks": ["bouncer_slam"]},
+	"bouncer": {"name": "Bouncer", "sprite": "bouncer", "hp": 95, "speed": 40.0, "keep": 30.0, "radius": 14.0, "chips": 8, "attacks": ["bouncer_slam"]},
 	"boss": {"name": "Pitboss Jenkins", "sprite": "boss", "hp": 1000, "speed": 36.0, "keep": 80.0, "chips": 120, "boss": true,
 		"attacks": ["boss_fan", "boss_ring", "boss_slam"], "phase2": ["boss_fan", "boss_ring", "boss_slam", "boss_spiral"],
 		"lines": {"enter": "We're closing. We're always closing.", "half": "That's overtime, then.", "dead": "Is it... five already?"}},
@@ -186,6 +209,7 @@ const WAGERS := [
 const TABLE_LIMIT := 80
 const ALL_IN_LIMIT := 250
 
+const GUN_ONLY := ["split_hand", "close_shave", "marked_chamber", "half_ammo", "bad_round"]  # relics and twists that only mean something to Luciano
 const RELICS := {
 	"blood_dividend": {"name": "Blood Dividend", "icon": "blood", "text": "Wagers and rides cost 8 HP. Wagers pay 1.5x and rides triple the pot."},
 	"dead_mans_hand": {"name": "Dead Man's Hand", "icon": "skull", "text": "At 35% HP or less: +25 Luck and +40% damage. Any lost bet wipes your streak."},
@@ -203,7 +227,7 @@ const POINTS := {"kills": 50, "rooms": 100, "elites": 250, "bosses": 2000, "wage
 const UPGRADES := {
 	"hp": {"name": "Thicker Skin", "text": "+10 max HP", "max": 3, "cost": 25},
 	"chips": {"name": "Seed Money", "text": "+20 starting Chips", "max": 3, "cost": 20},
-	"reload": {"name": "Quick Hands", "text": "6% faster reload", "max": 3, "cost": 30},
+	"reload": {"name": "Quick Hands", "text": "6% faster reload (Luciano)", "max": 3, "cost": 30},
 }
 
 
@@ -258,26 +282,68 @@ const SHEET := 6
 const ANIMS := {"idle": [0, 4, 5.0], "walk": [1, 6, 11.0], "windup": [2, 3, 0.0], "attack": [3, 3, 10.0], "hurt": [4, 1, 0.0], "death": [5, 4, 0.0]}
 
 
+const Foes := preload("res://art/enemies/frames.gd")  # the redrawn enemies: bigger sheets, their own frame times
+const Heroes := preload("res://art/heroes/frames.gd")  # the players who are drawn whole; Luciano has his own layers
 const FIGURE := Color(1.65, 1.6, 1.55)  # the older enemy sheets are drawn dark, so they are lifted to match the rooms
 
 
 static func dress(s: Sprite2D, sheet: String) -> void:
+	if Foes.ALL.has(sheet):
+		var f: Dictionary = Foes.ALL[sheet]
+		s.texture = load("res://art/enemies/%s.png" % sheet)
+		s.hframes = Foes.COLS
+		s.vframes = f.rows
+		s.centered = false
+		s.offset = -f.origin
+		return
 	s.texture = load("res://art/sprites/%s.png" % sheet)
 	s.hframes = SHEET
 	s.vframes = SHEET
 	s.self_modulate = FIGURE
 
 
+## The entry of a redrawn figure, enemy or player; {} for the older sheets.
+static func figure(sheet: String) -> Dictionary:
+	return Foes.ALL.get(sheet, Heroes.ALL.get(sheet, {}))
+
+
+static var _faces := {}
+
+
+## Cached, as house() is.
+static func portrait(who: String) -> Texture2D:
+	if not _faces.has(who):
+		_faces[who] = load("res://art/luciano/portrait.png" if who == "luciano" else "res://art/heroes/%s_portrait.png" % who)
+	return _faces[who]
+
+
 ## Frame of a one-shot animation, where t runs from 0 to 1.
-static func frame(anim: String, t: float) -> int:
+static func frame(anim: String, t: float, sheet := "") -> int:
+	if figure(sheet):
+		var f: Array = figure(sheet).anims[anim]
+		var left := t * seconds(anim, sheet) * 1000.0
+		var i := 0
+		while i < f[1].size() - 1 and left >= f[1][i]:
+			left -= f[1][i]
+			i += 1
+		return f[0] + i
 	var a: Array = ANIMS[anim]
 	return a[0] * SHEET + clampi(int(t * a[1]), 0, a[1] - 1)
 
 
 ## Frame of a repeating animation, for a clock in seconds.
-static func loop(anim: String, clock: float) -> int:
+static func loop(anim: String, clock: float, sheet := "") -> int:
+	if figure(sheet):
+		return frame(anim, fposmod(clock / seconds(anim, sheet), 1.0), sheet)
 	var a: Array = ANIMS[anim]
 	return a[0] * SHEET + int(clock * a[2]) % int(a[1])
+
+
+## How long one play of an animation lasts, or `other` on the older sheets, which have no times of their own.
+static func seconds(anim: String, sheet: String, other := 0.0) -> float:
+	if not figure(sheet):
+		return other
+	return figure(sheet).anims[anim][1].reduce(func(a, b): return a + b) / 1000.0
 
 
 static var _icons := {}

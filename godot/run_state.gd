@@ -4,9 +4,10 @@ extends RefCounted
 ## exercise it headless and a checkpoint is just these fields.
 
 const FIELDS := ["id", "seed_text", "hp", "max_hp", "chips", "luck_bonus", "misfortune", "cursed", "streak", "relics", "cylinder", "reserve",
-	"russian", "shots", "depth", "map", "node", "path", "cleared", "offers", "armor", "drink", "drink_id", "stats"]
+	"russian", "shots", "depth", "map", "node", "path", "cleared", "offers", "armor", "drink", "drink_id", "stats", "who"]
 
 var id := ""
+var who := "luciano"  # a key of Data.HEROES
 var seed_text := ""
 var hp := 0
 var max_hp := 0
@@ -41,11 +42,12 @@ var active: Array = []  # accepted wagers; always empty at a checkpoint
 var _streams := {}
 
 
-static func create(p_seed: String, upgrades := {}) -> RunState:
+static func create(p_seed: String, upgrades := {}, p_who := "luciano") -> RunState:
 	var r := RunState.new()
+	r.who = p_who
 	r.seed_text = p_seed
 	r.id = "%s@%d.%d" % [p_seed, Time.get_unix_time_from_system(), Time.get_ticks_usec()]
-	r.max_hp = Data.PLAYER.hp + 10 * int(upgrades.get("hp", 0))
+	r.max_hp = Data.HEROES[p_who].hp + 10 * int(upgrades.get("hp", 0))
 	r.hp = r.max_hp
 	r.chips = Data.PLAYER.chips + 20 * int(upgrades.get("chips", 0))
 	r.reserve = Data.REVOLVER.reserve
@@ -87,7 +89,7 @@ static func from_dict(d: Dictionary) -> RunState:
 			return null
 		var v: Variant = d[f]
 		r.set(f, v.duplicate(true) if v is Array or v is Dictionary else v)
-	if r.map.is_empty() or r.node >= r.map.size() or not d.get("rng") is Dictionary:
+	if not Data.HEROES.has(r.who) or r.map.is_empty() or r.node >= r.map.size() or not d.get("rng") is Dictionary:
 		return null
 	for label in d.rng:
 		var g := r.rng(label)
@@ -186,13 +188,22 @@ func start_stage(i: int) -> void:
 	riding = false
 	twist = ""
 	if map[i].type == "Danger":
-		_begin_twist(pick("pot", Data.TWISTS.keys()))
+		_begin_twist(pick("pot", twists()))
+
+
+func twists() -> Array:
+	return Data.TWISTS.keys().filter(suits)
+
+
+## Whether a relic or a twist does anything for whoever is playing.
+func suits(id: String) -> bool:
+	return who == "luciano" or not id in Data.GUN_ONLY
 
 
 ## Doors shut. A curse from the fountain lands here, unless there is a twist on already.
 func start_fight() -> void:
 	if cursed and twist == "":
-		_begin_twist(pick("pot", Data.TWISTS.keys().filter(func(t): return t != "crowd" or map[node].type != "Boss")))
+		_begin_twist(pick("pot", twists().filter(func(t): return t != "crowd" or map[node].type != "Boss")))
 
 
 ## A won fight: the ride is won, its twist ends, and the room pays into the pot. Returns what it paid.
@@ -405,7 +416,7 @@ func take_damage(n: int) -> void:
 
 ## Up to n relics the player does not own yet.
 func roll_relics(n: int) -> Array:
-	var left := Data.RELICS.keys().filter(func(r): return not has(r))
+	var left := Data.RELICS.keys().filter(func(r): return not has(r) and suits(r))
 	var out := []
 	while out.size() < n and not left.is_empty():
 		var r: String = pick("loot", left)

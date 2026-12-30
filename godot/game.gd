@@ -76,10 +76,10 @@ func _ready() -> void:
 
 # --- Run flow ---
 
-func new_run(seed_text: String) -> void:
+func new_run(seed_text: String, who := "luciano") -> void:
 	if seed_text.strip_edges() == "":
 		seed_text = "%08x" % randi()
-	run = RunState.create(seed_text.strip_edges(), Save.meta.upgrades)
+	run = RunState.create(seed_text.strip_edges(), Save.meta.upgrades, who)
 	_set_playing(false)
 	ui.show_climb(open_map)
 
@@ -126,6 +126,7 @@ func enter(i: int) -> void:
 	run.start_stage(i)
 	ui.close()
 	build_stage(run.map[i].type)
+	player.sit()
 	if run.twist != "":
 		_announce_twist("The pot is %d already." % run.pot)
 	_set_playing(true)
@@ -160,6 +161,7 @@ func die() -> void:
 	if not in_room or run.hp > 0:
 		return
 	if not run.get_up():
+		await player.fall()
 		_end(true)
 		return
 	player.iframes = 2.0
@@ -263,6 +265,7 @@ func build_stage(type: String) -> void:
 	for r: Array in plan.rows:
 		_row(f.rows, Vector2(r[0], r[1]), r[2], r[3])
 	player.position = plan.start
+	bullets.ring_left = 0.0
 	player.velocity = Vector2.ZERO
 	player.dash_left = 0.0
 	player.reload_left = 0.0
@@ -597,7 +600,8 @@ func enemy_died(e: Enemy) -> void:
 	if run.twist == "dry":
 		pass
 	elif roll < Data.DROPS.ammo_chance:
-		drop("bullets", e.position + Vector2(8, 4), Data.DROPS.ammo)
+		if run.who == "luciano":  # nobody else has a use for them
+			drop("bullets", e.position + Vector2(8, 4), Data.DROPS.ammo)
 	elif roll < Data.DROPS.ammo_chance + Data.DROPS.heart_chance:
 		drop("heart", e.position + Vector2(-8, 4), Data.DROPS.heart)
 	elif roll < Data.DROPS.ammo_chance + Data.DROPS.heart_chance + Data.DROPS.drink_chance:
@@ -621,9 +625,10 @@ func enemy_died(e: Enemy) -> void:
 
 
 func _corpse(e: Enemy) -> void:
-	var fall := 1.1 if e == boss else 0.5
+	var sheet: String = e.def.sprite
+	var fall := Data.seconds("death", sheet, 1.1 if e == boss else 0.5)
 	var s: Sprite2D = e.body.duplicate()
-	s.frame = Data.frame("death", 0.0)
+	s.frame = Data.frame("death", 0.0, sheet)
 	var rot := ShaderMaterial.new()
 	rot.shader = preload("res://shaders/rot.gdshader")
 	rot.set_shader_parameter("amount", 0.0)  # must be set once before it can be tweened
@@ -634,7 +639,7 @@ func _corpse(e: Enemy) -> void:
 	layer.add_child.call_deferred(s)
 	s.tree_entered.connect(func():
 		var tw := s.create_tween()
-		tw.tween_method(func(t: float): s.frame = Data.frame("death", t), 0.0, 1.0, fall)
+		tw.tween_method(func(t: float): s.frame = Data.frame("death", t, sheet), 0.0, 1.0, fall)
 		tw.tween_interval(0.5)
 		tw.tween_property(rot, "shader_parameter/amount", 1.0, 0.9)
 		tw.tween_callback(s.queue_free), CONNECT_ONE_SHOT)
@@ -653,7 +658,7 @@ func _fight_won() -> void:
 	var drink := run.drink_id
 	var fed := run.fight_won(def.chips)
 	run.add_ammo(Data.DROPS.clear_ammo)
-	ui.toast("Room cleared. Pot +%d, +%d rounds" % [fed, Data.DROPS.clear_ammo], Data.pal("G4"))
+	ui.toast("Room cleared. Pot +%d" % fed + (", +%d rounds" % Data.DROPS.clear_ammo if run.who == "luciano" else ""), Data.pal("G4"))
 	if rode:
 		ui.toast("The ride is won. Streak %d" % run.streak, Data.pal("N2"))
 	if drink != "" and run.drink_id == "":
@@ -682,7 +687,7 @@ func _drop_relics(ids: Array, at: Vector2) -> void:
 # --- Take it, or let it ride ---
 
 func _offer_ride(room: Dictionary) -> void:
-	run.next_twist = run.pick("pot", Data.TWISTS.keys())
+	run.next_twist = run.pick("pot", run.twists())
 	var nodes := []
 	for x: int in [-1, 1]:
 		var tex := Data.house("ring_take" if x < 0 else "ring_ride")
@@ -874,8 +879,9 @@ func _stock_shop() -> void:
 		if t.has("cost"):
 			_remove_thing(t)
 	var row := Vector2(240, 146)
-	_sell(row + Vector2(-120, 0), "bullets", "18 rounds", Data.SHOP.ammo, func(): run.add_ammo(18), false,
-		func(): return "Your pockets are full of ammo." if run.reserve >= Data.REVOLVER.max_reserve else "")
+	if run.who == "luciano":
+		_sell(row + Vector2(-120, 0), "bullets", "18 rounds", Data.SHOP.ammo, func(): run.add_ammo(18), false,
+			func(): return "Your pockets are full of ammo." if run.reserve >= Data.REVOLVER.max_reserve else "")
 	_sell(row + Vector2(-80, 0), "medkit", "Heal 35 HP", Data.SHOP.heal, func(): run.heal(35), false,
 		func(): return "You are already at full health." if run.hp >= run.max_hp else "")
 	_sell(row + Vector2(-40, 0), "", "Marker: blocks one hit", Data.SHOP.armor, func(): run.add_armor(), false,

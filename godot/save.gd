@@ -2,7 +2,7 @@ class_name Save
 ## Meta progress and the current run share one file, so paying out Soul Chips and
 ## ending the run is a single write: a run can never settle twice.
 
-const VERSION := 3  # 2: three-lane map with connected rooms. 3: drinks, armor and the fountain
+const VERSION := 4  # 2: three-lane map with connected rooms. 3: drinks, armor and the fountain. 4: who is playing
 static var path := "user://save.dat"
 static var meta := {}
 static var run := {}
@@ -45,6 +45,8 @@ static func load_all() -> String:
 		return "The House has moved the walls. Your run continues on the new map, with everything you were carrying."
 	if d.version < 3 and not run.is_empty():
 		run = RunState.upgrade_v2(run)
+	if d.version < 4 and not run.is_empty():
+		run.who = "luciano"
 	return ""
 
 

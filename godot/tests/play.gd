@@ -1,5 +1,5 @@
 extends SceneTree
-## Bot that plays the real scene: godot --path godot --script tests/play.gd --fixed-fps 60 -- seed=x [from=column] [until=column] [shots=<dir>] [god] [cash] [depth=n]
+## Bot that plays the real scene: godot --path godot --script tests/play.gd --fixed-fps 60 -- seed=x [from=column] [until=column] [shots=<dir>] [god] [cash] [depth=n] [who=silas]
 ## Presses real input actions and real buttons. Fails if it stalls or never settles a run.
 
 var game: Game
@@ -88,7 +88,7 @@ func menus() -> void:
 			jumped = true
 			game.run.node = int(args.from) * Data.MAP_COLS - 1 if int(args.from) > 0 else -1
 			game.run.depth = int(args.get("depth", 0))
-			game.run.relics = ["split_hand", "marked_chamber"]
+			game.run.relics = ["split_hand", "marked_chamber"].filter(game.run.suits)
 			game.open_map()
 			return
 		if args.has("until") and game.run.node >= 0 and game.run.map[game.run.node].row >= int(args.until):
@@ -131,6 +131,8 @@ func menus() -> void:
 			var box: LineEdit = ui.modal.find_children("*", "LineEdit", true, false)[0]
 			box.text = args.get("seed", "bot")
 			press(ui.modal, "New run")
+		elif title == "Who sits down?":
+			press(ui.modal, Data.HEROES[args.get("who", "luciano")].name)
 		elif not press(ui.modal, "Accept") and not press(ui.modal, "Double") and not press(ui.modal, "Take"):
 			if title == "Fountain of Misfortune":
 				seen["fountain"] = true
@@ -198,10 +200,11 @@ func fight() -> void:
 			shot("dark")
 		var to := foe.position - p.position
 		p.aim_override = foe.position
-		dir = game.way(p.position, foe.position) if to.length() > 150 else to.orthogonal().normalized() * (1 if frame / 150 % 2 else -1) + (to.normalized() * (to.length() - 110) / 60.0).limit_length()
+		var far := 110.0 if p.hero == null or p.hero.who == "valerie" else 30.0
+		dir = game.way(p.position, foe.position) if to.length() > far + 40 else to.orthogonal().normalized() * (1 if frame / 150 % 2 else -1) + (to.normalized() * (to.length() - far) / 60.0).limit_length()
 		for b in game.bullets.list:
 			var gap: Vector2 = p.position - b.pos
-			if b.hostile and gap.length() < 34 and gap.dot(b.vel) > 0:
+			if b.hostile and gap.length() < (34 if far > 100.0 else (0 if p.hero.who == "roxanne" else 18)) and gap.dot(b.vel) > 0:
 				var side: Vector2 = b.vel.normalized().orthogonal()
 				dir += side * signf(side.dot(gap) + 0.01) * 2.0
 				if gap.length() < 14:
@@ -211,7 +214,19 @@ func fight() -> void:
 			if foe._attack.shape in ["slam", "lunge"] and to.length() < 70:
 				dir = -to if foe._attack.shape == "slam" else to.orthogonal()
 		Input.action_press("fire")
-		if game.run.cylinder.is_empty() and game.run.reserve == 0:
+		if p.hero:
+			for m in [p.hero.anim, "block" if p.hero.blocking else ""]:
+				if m != "" and (m == "block" or p.hero.clock > p.hero.at(m, 3)):
+					shot("%s_%s" % [p.hero.who, m])
+			# Roxanne guards against shots, the others mix in their right click.
+			var guard: bool = game.bullets.list.any(func(b): return b.hostile and b.pos.distance_to(p.position) < 50)
+			if guard if p.hero.who == "roxanne" else frame / 120 % (3 if p.hero.who == "silas" else 2) == 0:
+				Input.action_press("fire2")
+				if p.hero.who != "roxanne" and p.hero.move != "spin":
+					Input.action_release("fire")
+			else:
+				Input.action_release("fire2")
+		elif game.run.cylinder.is_empty() and game.run.reserve == 0:
 			Input.action_press("fire2")
 		else:
 			Input.action_release("fire2")

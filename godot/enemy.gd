@@ -4,8 +4,9 @@ extends CharacterBody2D
 
 enum { MOVE, TELEGRAPH, ACT, RECOVER }
 const RISE := 0.45  # seconds to climb out of the floor; harmless until then
+const GROUND := 7.0  # from its position down to its soles, as for Luciano
 const WARN := Color(1.0, 0.45, 0.4)
-const STRIKE := 0.36  # length of the attack animation
+const STRIKE := 0.36  # length of the attack animation on the older sheets
 
 var game: Game
 var def: Dictionary
@@ -23,11 +24,14 @@ var _flash := 0.0
 var _clock := 0.0
 var _size := 1.0
 var _spawn := RISE
-var _strike := STRIKE
+var _strike := 9.0  # seconds since the attack landed
 var _ouch := 0.0
 var _struck := false
 var _shots := 0
 var _strafe := 1.0
+var stunned := 0.0
+var pull := Vector2.INF  # where a stunned one is being dragged
+var _reach := 0.0  # how far up from its feet a tall one can be shot
 
 @onready var body: Sprite2D = $Body
 
@@ -43,16 +47,22 @@ func setup(g: Game, id: String, is_elite: bool, hp_mult: float) -> void:
 
 
 func _ready() -> void:
-	var s := 2.6 if def.has("boss") else (1.6 if elite else 1.0)
-	_size = s
 	Data.dress(body, def.sprite)
+	var tint := Data.FIGURE
+	if Data.Foes.ALL.has(def.sprite):  # drawn at full size, so an elite is gold but no bigger
+		radius = def.get("radius", 7.0)
+		body.position.y = GROUND
+		_reach = Data.Foes.ALL[def.sprite].tall - GROUND - radius
+	else:
+		var s := 2.6 if def.has("boss") else (1.6 if elite else 1.0)
+		_size = s
+		if elite:
+			body.scale = Vector2.ONE * s
+		# Stand the feet on the shadow, whatever the frame size.
+		body.position.y = 6.0 * s - (body.texture.get_height() / Data.SHEET / 2.0 - 3.0) * body.scale.y
+		radius = 7.0 * s
 	if elite:
-		body.scale = Vector2.ONE * s
-	# Stand the feet on the shadow, whatever the frame size.
-	body.position.y = 6.0 * s - (body.texture.get_height() / Data.SHEET / 2.0 - 3.0) * body.scale.y
-	radius = 7.0 * s
-	if elite:
-		body.self_modulate = Color("ffd76a") * Data.FIGURE
+		body.self_modulate = Color("ffd76a") * tint
 
 
 func _physics_process(delta: float) -> void:
@@ -62,7 +72,13 @@ func _physics_process(delta: float) -> void:
 	_spawn = maxf(_spawn - delta, 0.0)
 	var to: Vector2 = game.player.global_position - global_position
 	velocity = Vector2.ZERO
-	match state:
+	if stunned > 0.0:
+		stunned -= delta
+		if pull != Vector2.INF and global_position.distance_to(pull) > radius + 4.0:
+			velocity = global_position.direction_to(pull) * 320.0
+		if stunned <= 0.0:
+			pull = Vector2.INF
+	else: match state:
 		MOVE when _spawn <= 0.0:
 			_steer(to)
 			_cd -= delta
@@ -81,23 +97,28 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	_clock += delta
 	body.frame = _frame()
-	body.flip_h = to.x < 0.0
+	# It faces you, but sees an attack through the way it was aimed.
+	body.flip_h = (_aim.x if state == TELEGRAPH or _strike < Data.seconds("attack", def.sprite, STRIKE) else to.x) < 0.0
+	if not body.centered:
+		var f: Dictionary = Data.Foes.ALL[def.sprite]
+		body.offset.x = f.origin.x - f.size.x if body.flip_h else -f.origin.x
 	body.modulate = Color(4, 4, 4) if _flash > 0.0 else Color.WHITE
 	queue_redraw()
 
 
 func _frame() -> int:
 	if _spawn > 0.0:
-		return Data.frame("death", _spawn / RISE)  # dying in reverse: it climbs out of the floor
+		return Data.frame("death", _spawn / RISE, def.sprite)  # dying in reverse: it climbs out of the floor
 	if state == TELEGRAPH:
-		return Data.frame("windup", 1.0 - _timer / float(_attack.tele))
+		return Data.frame("windup", 1.0 - _timer / float(_attack.tele), def.sprite)
+	var strike := Data.seconds("attack", def.sprite, STRIKE)
 	if state == ACT and _attack.shape == "spiral":
-		return Data.loop("attack", _clock)
-	if state == ACT or _strike < STRIKE:
-		return Data.frame("attack", _strike / STRIKE)
+		return Data.loop("attack", _clock, def.sprite)
+	if state == ACT or _strike < strike:
+		return Data.frame("attack", _strike / strike, def.sprite)
 	if _ouch > 0.0:
-		return Data.frame("hurt", 0.0)
-	return Data.loop("walk" if velocity.length() > 5.0 else "idle", _clock)
+		return Data.frame("hurt", 1.0 - _ouch / Data.seconds("hurt", def.sprite, 0.16), def.sprite)
+	return Data.loop("walk" if velocity.length() > 5.0 else "idle", _clock, def.sprite)
 
 
 func _steer(to: Vector2) -> void:
@@ -142,7 +163,7 @@ func _execute() -> void:
 			_recover()
 		"slam":
 			if global_position.distance_to(game.player.global_position) <= _attack.radius + Player.RADIUS:
-				game.player.hurt(_attack.dmg)
+				game.player.hurt(_attack.dmg, false, global_position)
 			game.sfx("slam")
 			game.shake(4.0)
 			_recover()
@@ -158,7 +179,7 @@ func _act(delta: float) -> void:
 		"lunge":
 			velocity = _aim * _attack.speed
 			if not _struck and global_position.distance_to(game.player.global_position) < radius + Player.RADIUS:
-				_struck = game.player.hurt(_attack.dmg)
+				_struck = game.player.hurt(_attack.dmg, false, global_position)
 		"spiral":
 			var due := int((1.0 - maxf(_timer, 0.0) / _attack.time) * _attack.count)
 			while _shots < due:
@@ -176,8 +197,26 @@ func _recover() -> void:
 
 func _shoot(dir: Vector2) -> void:
 	var b := game.bullets.add(global_position + dir * radius, dir, _attack.speed * (1.25 if game.run.twist == "fast" else 1.0), _attack.dmg, true)
+	b.card = def.sprite == "dealer"
+	b.lift.y = -_reach / 2.0  # leaves the hands, then settles onto its path
 	if _attack.shape != "ring":
 		b.violet = true
+
+
+## Distance from a point to the middle of the body: a spot on the older ones, an upright line in the tall ones.
+func gap(p: Vector2) -> float:
+	var d := p - global_position
+	d.y -= clampf(d.y, -_reach, 0.0)
+	return d.length()
+
+
+## Drops whatever it was about to do. Bosses don't stop for anyone.
+func stun(secs: float) -> void:
+	if def.has("boss"):
+		return
+	stunned = maxf(stunned, secs)
+	state = MOVE
+	_cd = maxf(_cd, 0.5)
 
 
 func hurt(dmg: int, push := Vector2.ZERO) -> void:
@@ -185,9 +224,9 @@ func hurt(dmg: int, push := Vector2.ZERO) -> void:
 		return
 	hp -= dmg
 	_flash = 0.08
-	_ouch = 0.16
+	_ouch = Data.seconds("hurt", def.sprite, 0.16)
 	game.sfx("hit")
-	game.ui.popup(str(dmg), global_position + Vector2(0, -12))
+	game.ui.popup(str(dmg), global_position + Vector2(0, -12 - _reach))
 	if not def.has("boss") and state != ACT:
 		move_and_collide(push * 2.0)
 	if hp <= 0:
@@ -203,8 +242,8 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	if hp < max_hp and not def.has("boss"):
 		var w := radius * 2.0
-		draw_rect(Rect2(-w / 2, -radius - 9, w, 2), Color(0, 0, 0, 0.7))
-		draw_rect(Rect2(-w / 2, -radius - 9, w * hp / max_hp, 2), Color("ff5a4f"))
+		draw_rect(Rect2(-w / 2, -_reach - radius - 9, w, 2), Color(0, 0, 0, 0.7))
+		draw_rect(Rect2(-w / 2, -_reach - radius - 9, w * hp / max_hp, 2), Color("ff5a4f"))
 	if state != TELEGRAPH:
 		return
 	var t := 1.0 - _timer / float(_attack.tele)

@@ -5,6 +5,7 @@ extends CanvasLayer
 
 const SMALL := preload("res://art/fonts/Silkscreen.ttf")
 const BIG := preload("res://art/fonts/Jacquard12.ttf")
+const NEXT := preload("res://art/heroes/next.png")
 const SMALL_PX := 8  # the sizes where one font pixel is one game pixel
 const BIG_PX := 21
 const TIER := {"low": "Low stakes", "medium": "Medium stakes", "high": "High Roller", "all_in": "All in"}
@@ -239,13 +240,13 @@ func lounge(notice := "", greeting := "first") -> void:
 	var buttons := []
 	if not Save.run.is_empty():
 		buttons.append({"text": "Continue run", "use": game.continue_run})
-	buttons.append({"text": "New run as \"Lucky\" Luciano", "use": func():
+	buttons.append({"text": "New run", "use": func():
 		var s := seed_box.text
 		if Save.run.is_empty():
-			game.new_run(s)
+			_choose(s)
 		else:
 			show_modal("Abandon your run?", "Starting again gives up the run in progress. It pays nothing.", [
-				{"text": "Keep it", "use": lounge}, {"text": "Abandon it", "use": func(): game.new_run(s)}])})
+				{"text": "Keep it", "use": lounge}, {"text": "Abandon it", "use": _choose.bind(s)}])})
 	buttons.append({"text": "Spend Soul Chips", "use": _upgrades.bind(greeting)})
 	if not m.scores.is_empty():
 		buttons.append({"text": "Best runs", "use": _best_runs.bind(greeting)})
@@ -253,6 +254,38 @@ func lounge(notice := "", greeting := "first") -> void:
 	var box := show_modal("Grave Bets", body, buttons)
 	box.add_child(seed_box)
 	box.move_child(seed_box, 2)
+
+
+## Who takes the seat. ponytail: all five are free; the Soul Chip prices are in the design doc, section 14.7.
+func _choose(seed_text: String) -> void:
+	var box := show_modal("Who sits down?", " ", [])
+	var text: RichTextLabel = box.get_child(1)
+	text.custom_minimum_size.y = 66
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	box.add_child(row)
+	box.move_child(row, 1)
+	for who: String in Data.HEROES:
+		var h: Dictionary = Data.HEROES[who]
+		var b := Button.new()
+		b.text = h.name
+		b.icon = Data.portrait(who)
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		b.custom_minimum_size = Vector2(72, 72)
+		b.add_theme_constant_override("icon_max_width", 48)
+		var show := func(): text.text = "[color=#ecc976]%s[/color]  Health %d   Speed %d\n%s" % [h.text.capitalize(), h.hp, h.speed, h.keys]
+		b.focus_entered.connect(show)
+		b.mouse_entered.connect(b.grab_focus)
+		b.pressed.connect(game.new_run.bind(seed_text, who))
+		row.add_child(b)
+		if who == "luciano":
+			show.call()
+			_focus_soon(b)
+	var back := Button.new()
+	back.text = "Back"
+	back.pressed.connect(lounge)
+	box.add_child(back)
 
 
 func _upgrades(greeting: String) -> void:
@@ -349,8 +382,8 @@ func pause() -> void:
 	var relics := ""
 	for id: String in game.run.relics:
 		relics += "\n[color=#ecc976]%s[/color]  %s" % [Data.RELICS[id].name, Data.RELICS[id].text]
-	show_modal("Paused", "%s\nSeed: %s\n\nWASD move   Mouse aim   Left click revolver\nRight click Derringer   Space dash   R reload\nE Russian Roulette or use   F wager   Tab map\n%s" % [
-		_standing(), _plain(game.run.seed_text), relics], [
+	show_modal("Paused", "%s\nSeed: %s\n\nWASD move   Mouse aim   Space dash   E also uses things   F wager   Tab map\n%s\n%s" % [
+		_standing(), _plain(game.run.seed_text), Data.HEROES[game.run.who].keys, relics], [
 		{"text": "Resume", "use": close},
 		{"text": "Quit to the Lounge (this stage starts over)", "use": func():
 			game._set_playing(false)
@@ -403,7 +436,8 @@ func show_climb(done: Callable) -> void:
 
 
 func _lucky(on: CanvasItem, at: Vector2) -> void:
-	on.draw_texture_rect_region(Data.house("luciano"), Rect2(at, Vector2(36, 36)), Rect2(0, 0, 36, 36))
+	var pic := Data.portrait(game.run.who)
+	on.draw_texture(pic, at + Vector2(0, 36 - pic.get_height()))
 
 
 func _button(on: Control, text: String, r: Rect2, use: Callable) -> Button:
@@ -501,7 +535,7 @@ func _confirm_cash_out() -> void:
 func _map_menu() -> void:
 	var run := game.run
 	show_modal("Ledge %d: %s" % [run.depth + 1, Data.FLOORS[run.depth % Data.FLOORS.size()].name],
-		_standing() + "\nRounds %d\n\nYou can cash out after every %s stage, and after the boss." % [run.cylinder.size() + run.reserve, "second"], [
+		_standing() + ("\nRounds %d" % (run.cylinder.size() + run.reserve) if run.who == "luciano" else "") + "\n\nYou can cash out after every second stage, and after the boss.", [
 		{"text": "Back to the map", "use": show_map},
 		{"text": "See the climb", "use": show_climb.bind(show_map)},
 		{"text": "Save and quit to the Lounge", "use": lounge}])
@@ -605,7 +639,7 @@ func _rail(y: int) -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	# Escape and Tab only back out of screens that have a room behind them.
-	if not game.in_room or not get_tree().paused:
+	if not game.in_room or not get_tree().paused or game.run.hp <= 0:  # nothing backs out of dying
 		return
 	if event.is_action_pressed("pause") or event.is_action_pressed("map"):
 		if _on_timeout.is_valid():
@@ -721,10 +755,18 @@ const CAP := {"green": 0, "red": 1, "black": 2, "hot": 3, "skull": 3}
 func _draw_vitals() -> void:
 	var run := game.run
 	var p := game.player
-	_tex(hud, "cylinder", Vector2(4, 219))
-	for i in run.cylinder.size():
+	if p.hero:
+		_draw_seat()
+	else:
+		_tex(hud, "cylinder", Vector2(4, 219))
+	for i in (0 if p.hero else run.cylinder.size()):
 		hud.draw_texture_rect_region(Data.house("caps"), Rect2(Vector2(4, 219) + CHAMBER_AT[i] - Vector2(5, 5), Vector2(11, 11)), Rect2(CAP[run.cylinder[i]] * 11, 0, 11, 11))
 	_hearts(hud, Vector2(55, 236))
+	if p.hero:
+		var s := p.hero.status()
+		_text(hud, Vector2(58, 250), s[0], s[1])
+		_draw_extras(58 + 78)
+		return
 	for i in 2:  # the Derringer's two shots
 		_piece(hud, Data.ROUND if i < p.alt_mag and p.alt_reload <= 0.0 else Data.ROUND_OFF, Vector2(56 + i * 4, 253))
 	var ammo := "%d/%d" % [run.cylinder.size(), run.reserve]
@@ -735,10 +777,33 @@ func _draw_vitals() -> void:
 	elif run.cylinder.is_empty():
 		color = "R4"
 	_text(hud, Vector2(69, 250), ammo, color)
+	_draw_extras(101)
+
+
+## Where Luciano has his chambers, the others see what they get next.
+func _draw_seat() -> void:
+	var p := game.player
+	hud.draw_style_box(_box.G2, Rect2(4, 219, 46, 46))
+	var up := p.hero.upcoming()
+	var cells: Array = up[0]
+	for i in cells.size():
+		var at := Vector2(15 if cells.size() == 1 else 6 + i * 18, 221 if up[2] else 226)
+		hud.draw_texture_rect_region(NEXT, Rect2(at, Vector2(24, 32)), Rect2(cells[i] * 24, 0, 24, 32))
+	if p.hero.who == "roxanne":
+		_text(hud, Vector2(28, 230), str(p.hero.next_card), "R3", true, 1)
+	for i: int in up[2]:
+		_rect(hud, 27 - up[2] * 3 + i * 6, 255, 5, 4, "ink")
+		_rect(hud, 28 - up[2] * 3 + i * 6, 256, 3, 2, "G4" if i < up[1] else "I4")
+	_text(hud, Vector2(58, 221), "E ready" if p.active_cd <= 0.0 else "E in %d" % ceili(p.active_cd), "G4" if p.active_cd <= 0.0 else "I6")
+
+
+## Markers and the drink.
+func _draw_extras(left: int) -> void:
+	var run := game.run
 	for i in run.armor:
-		_piece(hud, Data.MARKER, Vector2(101 + i * 13, 251))
+		_piece(hud, Data.MARKER, Vector2(left + i * 13, 251))
 	if run.drink > 0:
-		var x := 119 + 13 * maxi(run.armor - 1, 0)
+		var x := left + 18 + 13 * maxi(run.armor - 1, 0)
 		_piece(hud, Data.BOTTLE, Vector2(x, 251))
 		for i in Data.DRINK_ROOMS:
 			_piece(hud, Data.PIP if i < run.drink else Data.PIP_OFF, Vector2(x + 11 + i * 7, 256))
