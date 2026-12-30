@@ -1,11 +1,121 @@
 # GRAVE BETS!
-## Architecture and Refactor Specification
+## Architecture
 
-**Purpose:** Evolve the existing browser game into the new Grave Bets design without unnecessarily rewriting the working real-time loop.
+**Part 1** describes the Godot 4.8 game in `godot/` as it is built. Follow it.
+**Part 2** is the original plan for the browser prototype, kept as background. Where they differ, Part 1 wins.
 
 ---
 
-> **Superseded in part (2026-12-29):** the runtime is now Godot 4.8, see `godot/README.md`. Advice here about keeping Canvas and individual `src/` files applies only to the old browser prototype. The rules on separating simulation, content data and presentation still apply.
+# Part 1: The Godot Game
+
+## 1.1 The big idea
+
+One scene, `main.tscn`, runs the whole game. The rules live apart from the picture:
+
+```text
+data.gd        numbers and content, never changes during play
+   |
+run_state.gd   one run and every rule that changes it     <-->  save.gd   the save file
+   |
+game.gd        builds stages, runs fights, moves between map, stage and lounge
+   |
+   +-- player.gd ( + hero.gd )    +-- enemy.gd    +-- bullets.gd    +-- ui.gd
+```
+
+## 1.2 Who owns what
+
+| File | Owns | Keep out of it |
+|---|---|---|
+| `data.gd` (`Data`) | Palette, stage layouts, heroes, enemies, attacks, wagers, twists, relics, shop, dialogue. Also loads and caches art | Anything that changes during a run |
+| `run_state.gd` (`RunState`) | Health, Chips, pot, wagers, Luck, streak, map, ammo, score, random streams | Nodes, drawing, input |
+| `save.gd` (`Save`) | The save file, upgrades between runs, paying out a finished run | Rules of a fight |
+| `game.gd` (`Game`) | Stages, doors, waves, pickups, shop, chest, camera, sound | Numbers that belong in `data.gd` |
+| `player.gd` (`Player`) | Moving, dashing, taking hits, Luciano's guns | The other four heroes' weapons |
+| `hero.gd` (`Hero`) | Weapons and pictures of Valerie, Buster, Silas and Roxanne | Moving and dashing |
+| `enemy.gd` (`Enemy`) | One script for every enemy and the boss | Special cases that could be data |
+| `bullets.gd` (`Bullets`) | Every bullet, stepped and drawn by one node | |
+| `ui.gd` (`GameUI`) | HUD, climb, route map, menus, messages | Deciding results |
+
+## 1.3 The scene
+
+`Game` holds, from back to front: `Tiles`, `Shade`, `Ground`, `Things` (furniture and enemies), `Player`, `Bullets`, `Camera`,
+then three layers on top: `Mood` (`grim.gdshader`), `UI`, and `Palette` (`palette.gdshader`). `Ambient` sets how dark the room is.
+
+Everything is drawn at 480 x 270 and shown at whole multiples of it. The last layer snaps the picture to `Data.PAL`, so a colour
+outside the palette will not appear as you drew it.
+
+## 1.4 A run, step by step
+
+1. `Game.new_run()` makes a `RunState` from a seed, a hero and the bought upgrades.
+2. `Game.open_map()` saves, then shows the route map. **The map is the only place the game saves**, so quitting inside a stage
+   replays that stage.
+3. `Game.choose_node()` may offer a wager. `Game.enter()` then builds the stage from `Data.STAGES` and `Data.FLOORS`.
+4. Walking into a fight room shuts the doors and starts the waves. Winning feeds the pot and offers take it or let it ride.
+5. `Game.die()` takes the pot instead of the run when there is one. Otherwise the run ends.
+6. `Save.settle()` pays Soul Chips and removes the run in one write, so a run can never pay out twice.
+
+## 1.5 Combat
+
+- **Enemies** go through move, warn, act, recover. They can only hurt you while acting. `tele` in `Data.ATTACKS` is the length of
+  the warning, and an attack's `shape` (lunge, fan, ring, slam, spiral) picks its behaviour.
+- **Heroes** play one move at a time. In `Data.HEROES`, `hits` lists the frames a move lands on and `next` is how soon another can start.
+- **Physics** runs in `_physics_process`, so fights do not depend on the frame rate.
+
+## 1.6 Randomness
+
+`run.rng("label")` gives a separate seeded stream for each system: `map`, `room`, `enemy`, `loot`, `wager`, `pot`, `shop`, `fountain`
+and `character`. The same seed gives the same map, and buying something cannot change the next room. The streams are saved with the run.
+
+Plain `randf()` is only for things that do not affect play, such as camera shake and sound pitch.
+
+## 1.7 Saves
+
+- One file, `user://save.dat`, holds both lasting progress and the current run.
+- It is written to a temporary file and then renamed, so a crash cannot leave half a save.
+- A damaged save is kept as a `.bad` file. A save from a newer version is never overwritten.
+- `VERSION` is 4. To save something new in a run, add it to `RunState.FIELDS`, raise `VERSION`, and upgrade older saves in `Save.load_all()`.
+
+## 1.8 Art
+
+| Folder in `godot/art/` | Made by |
+|---|---|
+| `house/` | `tools/export_house.py` |
+| `luciano/`, `heroes/`, and most of `enemies/` | `tools/figures/export.py`, from a jointed skeleton per character |
+| `sprites/` | `tools/make_sprites.py`. The older sheets, still used by the Card Bat, Dice Spider and Jenkins |
+
+All three overwrite hand edits. The first two also need `docs/sketches/src`, which is **not on `main` yet**, so they do not run from
+a fresh copy of it. The finished art is on `main`, so the game itself runs fine.
+
+## 1.9 Adding things
+
+| To add | Change |
+|---|---|
+| An enemy | `Data.ENEMIES`, its attack in `Data.ATTACKS`, its name in `Data.POOL`, and its art. New code only if the attack needs a new `shape` |
+| A relic, drink or twist | Its entry in `data.gd`, then its effect where the rule lives, usually `run_state.gd` |
+| A hero | `Data.HEROES`, its moves in `hero.gd`, its figure in `tools/figures/` |
+| A stage layout | `Data.STAGES` |
+| A floor's look | `Data.FLOORS` |
+
+Add a check to `tests/rules.gd` for every new rule.
+
+## 1.10 Known limits
+
+- `game.gd` is the largest file, at over 1,100 lines. Split it only when a change needs it.
+- A few hero moves change `run.hp` directly instead of through a `RunState` function. New code should use a function.
+- Only the first floor has its own rooms, enemies and boss.
+- Keyboard and mouse only.
+
+## 1.11 Checks
+
+`tests/rules.gd` tests the rules without a window. `tests/play.gd` is a bot that plays the real game through real input.
+Commands are in [godot/README.md](../../godot/README.md), and rules for AI agents are in [COLLAB.md](../../COLLAB.md).
+
+---
+
+# Part 2: Original Browser Plan (background)
+
+Written before the move to Godot on 2026-12-29. File names, code samples and advice about Canvas are about the old prototype in `src/`.
+Section numbers below are the originals.
 
 # 1. Architectural Decision
 

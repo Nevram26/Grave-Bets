@@ -4,18 +4,38 @@ Grave Bets! is a real-time top-down action roguelite set in the House: the casin
 
 **The game is now made in Godot 4.8 and lives in [`godot/`](godot/README.md).** The original browser prototype (`index.html`, `src/`) is kept for reference until the Godot version fully replaces it; new work goes into Godot.
 
-## Current direction
+## What you can play today
 
-The authoritative product direction is a deliberate, bullet-hell-ish gambling-risk game:
+| Area | In the game | Still to come |
+|---|---|---|
+| Characters | Luciano, Valerie, Buster, Silas and Roxanne, each with their own weapon | Unlocks |
+| Enemies | Card Bat, Ghost Dealer, Dice Spider, Bouncer | The Regular (replaces the Dice Spider), Chip Stack, One-Armed Bandit, and staff for the other floors |
+| Bosses | Pitboss Jenkins | The Card-Shark Sisters, the Centurion, Madam Aurelia, Midas Vance |
+| Floors | The Slots. The other four reuse its rooms with their own colours, furniture and lamps | Rooms of their own |
+| Risk | The pot, seven twists, three wagers, seven relics, drinks, armor markers, the Fountain of Misfortune | More variety |
+| Between runs | Soul Chips, three upgrades, high scores, seeds, continue | |
 
-- Continuous WASD movement and mouse-facing combat.
-- Room-based encounters, telegraphed attacks, and a universal dash.
-- Optional risk: players should see a wager's stake, condition, payout, and failure before accepting it.
-- Chips are the run currency; Soul Chips are persistent Executive Lounge progression.
-- A run should eventually ask the player to cash out safely or continue for a larger, riskier reward.
-- The MVP is one polished character, one biome, 3–5 enemy types, one boss, a branching map, treasure, shop, Danger Room, wagers, and local scoring.
+## How a run works
 
-The browser prototype contains more legacy content than the MVP needs. It remains useful as a refactoring base, not as the source of future design requirements.
+1. Pick a character and a stage on the route map.
+2. Clear connected rooms. Every fight you win feeds **the pot**.
+3. Take the pot, or let it ride: it doubles, but the next fight gets a twist.
+4. Fall with a pot on the table and you lose it, but get up again. Fall without one and the run ends.
+5. Cash out at a cage, or go deeper. Chips last for the run. Soul Chips are kept.
+
+The rule behind all of it: the player sees the stake, the condition and the payout **before** accepting a risk.
+
+## Run it
+
+Open `godot/project.godot` in Godot 4.8 and press F5. Controls, art and checks are in [godot/README.md](godot/README.md).
+
+## Folders
+
+| Folder | What it holds |
+|---|---|
+| `godot/` | The game |
+| `docs/App Spec/` | Design, story and architecture |
+| `index.html`, `src/`, `tests/`, `tools/` | The old browser prototype, for reference |
 
 ## Source of truth
 
@@ -23,11 +43,14 @@ Read the documents in [docs/App Spec](<docs/App Spec/README_CODEX_HANDOFF.md>) i
 
 1. [Game design](<docs/App Spec/GRAVE_BETS_GAME_DESIGN.md>)
 2. [Story and tone](<docs/App Spec/STORY.md>)
-3. [Running and changing the game](godot/README.md)
+3. [Architecture](<docs/App Spec/ARCHITECTURE_AND_REFACTOR.md>), Part 1
+4. [Running and changing the game](godot/README.md)
+
+AI agents: read [COLLAB.md](COLLAB.md) before changing anything.
 
 The other documents there were written for the browser prototype and are kept as background.
 
-If older material conflicts with these documents, the App Spec wins. In particular, the project is not grid-based or turn-based; D6 contact combat and cyclic suit-versus-suit damage are legacy concepts scheduled for replacement rather than current requirements.
+If older material conflicts with these documents, the App Spec wins. In particular, the project is not grid-based or turn-based; D6 contact combat and cyclic suit-versus-suit damage are old ideas that were dropped.
 
 ## Run the browser prototype
 
@@ -49,8 +72,6 @@ The current prototype uses:
 - Pause: Escape
 - Prototype reset: R
 
-These bindings will evolve toward the configurable semantic input model described in the App Spec. Controller support is post-MVP.
-
 ## Browser prototype checks
 
 There are no runtime package dependencies or build step.
@@ -59,12 +80,10 @@ There are no runtime package dependencies or build step.
 npm run verify
 ```
 
-This checks JavaScript syntax and runs the Node test suite. Browser playtesting remains required for movement feel, telegraph readability, economy pressure, and wager clarity.
+This checks JavaScript syntax and runs the Node test suite.
 
-## MVP boundary
-
-Do not expand all five characters or all five floors until the one-character MVP establishes the core question:
+## The question the game has to answer
 
 > Is it fun to voluntarily make combat harder because the wager is tempting?
 
-Post-MVP work includes controller support, a broader roster, more biomes, poker-hand build synergies, online features, and larger narrative systems.
+Finish and polish the first floor before building more floors. Controller support, poker-hand builds and online features come later.

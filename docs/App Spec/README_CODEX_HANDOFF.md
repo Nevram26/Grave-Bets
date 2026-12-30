@@ -8,7 +8,7 @@ Use these documents in this order:
 
 Older background, written for the browser prototype:
 
-4. `ARCHITECTURE_AND_REFACTOR.md`: separating simulation, content and presentation.
+4. `ARCHITECTURE_AND_REFACTOR.md`: Part 1 is current and describes the Godot code. Part 2 is the old browser plan.
 5. `CONTENT_SCHEMA.md`: what each kind of content needs.
 6. `MVP_IMPLEMENTATION_PLAN.md`: the original staged plan.
 7. `TESTING_AND_ACCEPTANCE.md`: completion gates.
