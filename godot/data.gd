@@ -1,12 +1,28 @@
 class_name Data
 ## All tunable content. Characters and enemies use a sheet by name (art/sprites/<name>.png);
-## other art uses a tile index (art/dungeon.png, 12 per row) or icon name (art/icons/<name>.png).
+## rooms use a row of art/floors.png; other art uses a tile (art/dungeon.png) or icon name (art/icons/<name>.png).
 
 const COLS := 30
 const ROWS := 18
 const MAP_COLS := 4
 const MAP_ROWS := 20
 const CAGE_EVERY := 5  # a cash-out cage after every N map rows
+
+## One look per floor, deepest last; after the last they loop, a little worse each time. See section 18.1 of the design spec.
+## Tiles are the matching row of art/floors.png. `flicker` is how far lamps gutter, `wall_glow` lights the wall features.
+## Optional: `props` is how far cover is lifted out of the dark (1.5), `worn` the share of worn floor tiles (0.05).
+const FLOORS := [
+	{"name": "The Slots", "ambient": Color(1.05, 1.03, 1.06), "lamp": Color("9d78f0"), "energy": 0.7, "flicker": 0.55, "wall_glow": Color("7c3aed"),
+		"lantern": Color(0.75, 0.75, 0.75), "fog": Color("6a6480"), "density": 0.2, "drain": 0.2, "vignette": 0.75, "shadow": Color("4f4d56"), "light": Color("f8f4ff")},
+	{"name": "The Parlour", "ambient": Color(1.1, 1.0, 1.1), "lamp": Color("a87ae0"), "energy": 0.6, "flicker": 0.15, "wall_glow": Color("ff1493"),
+		"props": 1.15, "lantern": Color(0.8, 0.7, 0.85), "fog": Color("6c5c94"), "density": 0.26, "drain": 0.0, "vignette": 0.85, "shadow": Color("56465c"), "light": Color("fbeaff")},
+	{"name": "The Vaults", "ambient": Color(1.25, 1.18, 1.02), "lamp": Color("e09a30"), "energy": 0.8, "flicker": 0.3, "wall_glow": Color("b8860b"),
+		"lantern": Color(0.8, 0.72, 0.55), "fog": Color("6b5a34"), "density": 0.06, "drain": 0.1, "vignette": 0.9, "shadow": Color("564c36"), "light": Color("ffeec4")},
+	{"name": "The VIP Suite", "ambient": Color(1.0, 1.06, 0.92), "lamp": Color("93b85a"), "energy": 0.65, "flicker": 0.4, "wall_glow": Color("4a6741"),
+		"lantern": Color(0.62, 0.78, 0.6), "fog": Color("71865a"), "density": 0.55, "drain": 0.2, "vignette": 0.8, "shadow": Color("46543c"), "light": Color("eef6d0")},
+	{"name": "The Penthouse", "ambient": Color(1.0, 1.0, 1.0), "lamp": Color("00bfff"), "energy": 0.12, "flicker": 0.0, "wall_glow": Color("00ffff"),
+		"worn": 0.0, "props": 1.0, "lantern": Color(0.15, 0.15, 0.15), "fog": Color("dfe8ee"), "density": 0.0, "drain": 0.1, "vignette": 0.35, "shadow": Color("5c6064"), "light": Color("fbfdff")},
+]
 
 const PLAYER := {
 	"sprite": "luciano", "hp": 90, "luck": 10, "chips": 60, "speed": 95.0,
@@ -113,10 +129,10 @@ static func line(key: String) -> String:
 	return LINES[key].pick_random()  # cosmetic, so it stays out of the seeded streams
 
 
-static func tile(i: int) -> AtlasTexture:
+static func tile(x: int, y: int, sheet: Texture2D = preload("res://art/dungeon.png")) -> AtlasTexture:
 	var t := AtlasTexture.new()
-	t.atlas = preload("res://art/dungeon.png")
-	t.region = Rect2(i % 12 * 16, floori(i / 12.0) * 16, 16, 16)
+	t.atlas = sheet
+	t.region = Rect2(x * 16, y * 16, 16, 16)
 	return t
 
 

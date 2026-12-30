@@ -1,7 +1,7 @@
 [gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://game.gd" id="1"]
-[ext_resource type="TileSet" path="res://art/dungeon_tiles.tres" id="2"]
+[ext_resource type="TileSet" path="res://art/floors.tres" id="2"]
 [ext_resource type="PackedScene" path="res://player.tscn" id="3"]
 [ext_resource type="Script" path="res://bullets.gd" id="4"]
 [ext_resource type="Script" path="res://ui.gd" id="5"]
@@ -25,9 +25,11 @@ script = ExtResource("1")
 color = Color(0.74, 0.7, 0.77, 1)
 
 [node name="Tiles" type="TileMapLayer" parent="."]
+z_index = -2
 tile_set = ExtResource("2")
 
 [node name="Props" type="TileMapLayer" parent="."]
+z_index = -2
 tile_set = ExtResource("2")
 
 [node name="Things" type="Node2D" parent="."]
@@ -35,7 +37,7 @@ tile_set = ExtResource("2")
 [node name="Player" parent="." instance=ExtResource("3")]
 
 [node name="Fog" type="ColorRect" parent="."]
-z_index = 2
+z_index = -2
 material = SubResource("fog")
 offset_right = 480.0
 offset_bottom = 288.0

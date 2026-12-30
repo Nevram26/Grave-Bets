@@ -5,8 +5,16 @@ extends Node2D
 const T := 16
 const DOOR := Vector2i(15, 1)  # Data.COLS / 2, in the top wall
 const ENEMY := preload("res://enemy.tscn")
-const FLOOR := 0
-const WALL := 40
+# Columns of art/floors.png; the row is the floor.
+const FLOOR := 0  # and 1
+const WORN := 2  # and 3
+const WALL := 4
+const WALL_FACE := 5
+const WALL_FEATURE := 6
+const DOOR_SHUT := 7
+const DOOR_OPEN := 8
+const COVER := 9  # to 12
+const LAMP := 13
 
 var run: RunState
 var enemies: Array[Enemy] = []
@@ -31,6 +39,7 @@ var _sounds := {}
 @onready var camera: Camera2D = $Camera
 @onready var ui: GameUI = $UI
 @onready var grim: ShaderMaterial = $Mood/Grim.material
+var look := 0  # index into Data.FLOORS
 
 
 func _ready() -> void:
@@ -43,12 +52,12 @@ func _ready() -> void:
 		v.volume_db = -8.0
 		add_child(v)
 		_voices.append(v)
-	var cross := Data.tile(60).get_image()
+	var cross := Data.tile(0, 5).get_image()
 	cross.resize(32, 32, Image.INTERPOLATE_NEAREST)
 	Input.set_custom_mouse_cursor(ImageTexture.create_from_image(cross), Input.CURSOR_ARROW, Vector2(16, 16))
 	for x: int in Data.COLS:
 		for y: int in Data.ROWS:
-			tiles.set_cell(Vector2i(x, y), 0, _atlas(FLOOR))
+			_cell(Vector2i(x, y), FLOOR)
 	_set_playing(false)
 	ui.lounge(Save.load_all())
 
@@ -145,12 +154,30 @@ func _set_playing(on: bool) -> void:
 
 # --- Rooms ---
 
-func _atlas(i: int) -> Vector2i:
-	return Vector2i(i % 12, floori(i / 12.0))
+## Colours, light and fog for this floor. Past the last floor they loop, more decayed each time.
+func _dress_floor() -> void:
+	look = run.depth % Data.FLOORS.size()
+	var f: Dictionary = Data.FLOORS[look]
+	var decay := _decay()
+	$Ambient.color = f.ambient
+	player.get_node("Lantern").color = f.lantern
+	var lift: float = f.get("props", 1.5)
+	props.self_modulate = Color(lift, lift, lift)  # you can bump into it, so you must see it
+	$Fog.material.set_shader_parameter("tint", f.fog)
+	$Fog.material.set_shader_parameter("density", f.density + 0.2 * decay)
+	grim.set_shader_parameter("drain", f.drain + 0.4 * decay)
+	grim.set_shader_parameter("vignette", f.vignette)
+	grim.set_shader_parameter("shadow_tint", f.shadow)
+	grim.set_shader_parameter("light_tint", f.light)
+
+
+## 0 on the first trip through the House, rising to 1.
+func _decay() -> float:
+	return minf(floori(run.depth / float(Data.FLOORS.size())) * 0.25, 1.0)
 
 
 func _cell(c: Vector2i, tile: int, solid := false, on: TileMapLayer = tiles) -> void:
-	on.set_cell(c, 0, _atlas(tile))
+	on.set_cell(c, 0, Vector2i(tile, look))
 	if solid:
 		_solid[c] = true
 	else:
@@ -183,18 +210,23 @@ func build_room(type: String) -> void:
 	room_type = type
 	_solid.clear()
 	props.clear()
+	_dress_floor()
+	var worn: float = Data.FLOORS[look].get("worn", 0.05) + 0.35 * _decay()
 	ui.clear_toasts()
 	var g := run.rng("room")
 	for x: int in Data.COLS:
 		for y: int in Data.ROWS:
 			var c := Vector2i(x, y)
 			if x == 0 or y <= 1 or x == Data.COLS - 1 or y == Data.ROWS - 1:
-				_cell(c, 29 if y == 1 and x % 7 == 4 else WALL, true)
+				var feature := y == 1 and x % 7 == 4
+				_cell(c, WALL_FEATURE if feature else (WALL_FACE if y == 1 and x > 0 and x < Data.COLS - 1 else WALL), true)
+				if feature:
+					_light(layer, center(c), Data.FLOORS[look].wall_glow, Data.FLOORS[look].energy, 64)
 			else:
-				_cell(c, [12, 24][g.randi_range(0, 1)] if g.randf() < 0.03 else FLOOR)
-	_cell(DOOR, 45, true)
+				_cell(c, (WORN if g.randf() < worn else FLOOR) + g.randi_range(0, 1))
+	_cell(DOOR, DOOR_SHUT, true)
 	for c: Vector2i in [Vector2i(2, 2), Vector2i(10, 2), Vector2i(20, 2), Vector2i(27, 2), Vector2i(2, 15), Vector2i(10, 15), Vector2i(20, 15), Vector2i(27, 15)]:
-		_candle(center(c))
+		_lamp(center(c))
 	# Cover sits on even cells only, so there is always a full lane between two pieces.
 	var spots := []
 	for x: int in range(4, Data.COLS - 4, 2):
@@ -205,7 +237,7 @@ func build_room(type: String) -> void:
 	for i in pieces:
 		var c: Vector2i = run.pick("room", spots)
 		spots.erase(c)
-		_cell(c, [65, 65, 64, 82, 72][g.randi_range(0, 4)], true, props)
+		_cell(c, COVER + g.randi_range(0, 3), true, props)
 
 	player.position = center(Vector2i(DOOR.x, Data.ROWS - 3))
 	player.velocity = Vector2.ZERO
@@ -232,13 +264,21 @@ func _clear_active_safe() -> void:
 	run.active = keep
 
 
-func _candle(pos: Vector2) -> void:
+func _lamp(pos: Vector2) -> void:
+	var f: Dictionary = Data.FLOORS[look]
 	var s := Sprite2D.new()
-	s.texture = Data.icon("candelabra")
-	s.scale = Vector2.ONE * 0.4
-	s.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	s.texture = Data.tile(LAMP, look, preload("res://art/floors.png"))
+	s.material = bullets.material  # unlit, so the flame stays bright in a dark room
 	s.position = pos
 	layer.add_child(s)
+	var l := _light(s, Vector2.ZERO, f.lamp, f.energy, 192)
+	if f.flicker > 0.0:
+		var tw := l.create_tween().set_loops()
+		for i in 5:
+			tw.tween_property(l, "energy", f.energy * randf_range(1.0 - f.flicker, 1.0), randf_range(0.12, 0.4))
+
+
+func _light(on: Node, pos: Vector2, color: Color, energy: float, size: int) -> PointLight2D:
 	var grad := GradientTexture2D.new()
 	grad.gradient = Gradient.new()
 	grad.gradient.set_color(0, Color.WHITE)
@@ -246,17 +286,15 @@ func _candle(pos: Vector2) -> void:
 	grad.fill = GradientTexture2D.FILL_RADIAL
 	grad.fill_from = Vector2(0.5, 0.5)
 	grad.fill_to = Vector2(1.0, 0.5)
-	grad.width = 192
-	grad.height = 192
+	grad.width = size
+	grad.height = size
 	var l := PointLight2D.new()
 	l.texture = grad
-	l.color = Color("b9c79a")  # corpse-candle green
-	l.energy = 0.75
-	s.add_child(l)
-	var tw := l.create_tween().set_loops()  # guttering flame
-	for i in 5:
-		tw.tween_property(l, "energy", randf_range(0.5, 0.85), randf_range(0.12, 0.4))
-	l.scale = Vector2.ONE / 0.4
+	l.color = color
+	l.energy = energy
+	l.position = pos
+	on.add_child(l)
+	return l
 
 
 func _next_wave() -> void:
@@ -354,7 +392,7 @@ func _room_cleared() -> void:
 
 func _open_door() -> void:
 	run.cleared = true
-	_cell(DOOR, 9, false)
+	_cell(DOOR, DOOR_OPEN, false)
 	things.append({"pos": center(DOOR) + Vector2(0, 14), "text": "Leave", "use": open_map, "node": null})
 	sfx("door")
 
@@ -403,7 +441,7 @@ func _take_relic(id: String) -> void:
 
 func _build_shop() -> void:
 	var keeper := Sprite2D.new()
-	keeper.texture = Data.tile(111)
+	keeper.texture = Data.tile(3, 9)
 	keeper.position = center(Vector2i(DOOR.x, 5))
 	keeper.scale = Vector2.ONE * 1.4
 	layer.add_child(keeper)
@@ -447,11 +485,11 @@ func _sell(pos: Vector2, icon: String, text: String, cost: int, effect: Callable
 func _build_chest() -> void:
 	var offer := run.roll_relics(2)
 	if offer.is_empty():
-		_thing(center(Vector2i(DOOR.x, 8)), Data.tile(89), "Open the chest", func():
+		_thing(center(Vector2i(DOOR.x, 8)), Data.tile(5, 7), "Open the chest", func():
 			run.earn(60)
 			_empty_chest("Nothing new inside, but 60 Chips will do."))
 		return
-	_thing(center(Vector2i(DOOR.x, 8)), Data.tile(89), "Open the chest", func():
+	_thing(center(Vector2i(DOOR.x, 8)), Data.tile(5, 7), "Open the chest", func():
 		ui.chest(offer, func(choice: String):
 			ui.close()
 			if choice == "take":
@@ -473,7 +511,7 @@ func _empty_chest(message: String) -> void:
 		if t.text == "Open the chest":
 			_remove_thing(t)
 	var s := Sprite2D.new()
-	s.texture = Data.tile(91)
+	s.texture = Data.tile(7, 7)
 	s.position = center(Vector2i(DOOR.x, 8))
 	layer.add_child(s)
 	if message != "":

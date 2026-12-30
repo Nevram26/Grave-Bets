@@ -209,9 +209,16 @@ func content() -> void:
 			var foot: float = e.body.position.y + (e.body.texture.get_height() / Data.SHEET / 2.0 - 3.0) * e.body.scale.y
 			ok(absf(foot - 6.0 * e._size) < 0.1 and absf(e.body.position.y) < 24.0, id + " stands on its shadow")
 			e.free()
-	var atlas: TileSetAtlasSource = load("res://art/dungeon_tiles.tres").get_source(0)
-	for t in [40, 29, 45, 65, 64, 82, 72]:  # walls, closed door, cover: everything build_room marks solid
-		ok(atlas.get_tile_data(Vector2i(t % 12, t / 12), 0).get_collision_polygons_count(0) > 0, "tile %d blocks movement" % t)
+	var atlas: TileSetAtlasSource = load("res://art/floors.tres").get_source(0)
+	var art: Image = load("res://art/floors.png").get_image()
+	for f in Data.FLOORS.size():
+		for t in Game.LAMP:  # walls, shut door and cover block; floor and the open door don't
+			var solid: bool = t >= Game.WALL and t != Game.DOOR_OPEN
+			ok((atlas.get_tile_data(Vector2i(t, f), 0).get_collision_polygons_count(0) > 0) == solid, "floor %d tile %d blocks movement: %s" % [f, t, solid])
+		for x in 4 * 16:  # attack warnings are red, so the ground must not be
+			for y in 16:
+				var c := art.get_pixel(x, f * 16 + y)
+				ok(c.r - maxf(c.g, c.b) < 0.26, "floor %d ground is not warning red at %d, %d" % [f, x, y])
 	for id in Data.ENEMIES:
 		if Data.ENEMIES[id].has("boss"):
 			for m in ["enter", "half", "dead"]:

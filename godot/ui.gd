@@ -304,8 +304,8 @@ func show_map() -> void:
 	info.bbcode_enabled = true
 	info.fit_content = true
 	info.custom_minimum_size.x = 420
-	info.text = "[font_size=30][color=#ffd76a]Floor %d[/color][/font_size]\n\nChips [color=#ffd76a]%d[/color]   HP %d/%d\nLuck %d   Streak %d   Ammo %d\n\nReach a cash-out cage (gold line) to leave with your winnings." % [
-		run.depth + 1, run.chips, run.hp, run.max_hp, run.luck(), run.streak, run.cylinder.size() + run.reserve]
+	info.text = "[font_size=30][color=#ffd76a]Floor %d: %s[/color][/font_size]\n\nChips [color=#ffd76a]%d[/color]   HP %d/%d\nLuck %d   Streak %d   Ammo %d\n\nReach a cash-out cage (gold line) to leave with your winnings." % [
+		run.depth + 1, Data.FLOORS[run.depth % Data.FLOORS.size()].name, run.chips, run.hp, run.max_hp, run.luck(), run.streak, run.cylinder.size() + run.reserve]
 	side.add_child(info)
 	for type: String in Data.ROOMS:
 		var row := HBoxContainer.new()
