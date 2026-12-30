@@ -197,7 +197,9 @@ func hurt(dmg: int, push := Vector2.ZERO) -> void:
 
 
 func _draw() -> void:
-	draw_circle(Vector2(0, 6 * _size), radius * 0.8, Color(0, 0, 0, 0.3))
+	draw_set_transform(Vector2(0, 6 * _size), 0.0, Vector2(1.0, 0.45))  # flat, so big ones stand rather than hover
+	draw_circle(Vector2.ZERO, radius * 0.9, Color(0, 0, 0, 0.4))
+	draw_set_transform(Vector2.ZERO)
 	if hp < max_hp and not def.has("boss"):
 		var w := radius * 2.0
 		draw_rect(Rect2(-w / 2, -radius - 9, w, 2), Color(0, 0, 0, 0.7))
