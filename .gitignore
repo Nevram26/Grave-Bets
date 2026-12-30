@@ -16,3 +16,6 @@ mcp.json
 
 # Local design sketches
 docs/sketches/
+
+# Pixelbolt exports
+/output/
