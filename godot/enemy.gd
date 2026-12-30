@@ -4,6 +4,7 @@ extends CharacterBody2D
 
 enum { MOVE, TELEGRAPH, ACT, RECOVER }
 const RISE := 0.45  # seconds to climb out of the floor; harmless until then
+const WARN := Color(1.0, 0.45, 0.4)
 const STRIKE := 0.36  # length of the attack animation
 
 var game: Game
@@ -208,22 +209,37 @@ func _draw() -> void:
 		return
 	var t := 1.0 - _timer / float(_attack.tele)
 	var fill := Color(1.0, 0.18, 0.3, 0.12 + 0.25 * t)
-	var line := Color(1.0, 0.45, 0.4, 0.9)
 	match _attack.shape:
 		"lunge":
-			draw_line(Vector2.ZERO, _aim * _attack.dist, fill, radius * 2)
-			draw_line(Vector2.ZERO, _aim * _attack.dist * t, line, 1.5)
+			var side := _aim.orthogonal() * radius
+			var end: Vector2 = _aim * _attack.dist
+			draw_line(Vector2.ZERO, end, fill, radius * 2)
+			_warn([side, end + side, end - side, -side])
+			_warn([Vector2.ZERO, end * t])
 		"fan":
 			var arc := deg_to_rad(_attack.arc)
 			var pts := PackedVector2Array([Vector2.ZERO])
 			for i in 13:
 				pts.append(_aim.rotated(-arc / 2 + arc * i / 12.0) * 70.0)
 			draw_colored_polygon(pts, fill)
-			draw_arc(Vector2.ZERO, 70.0 * t, _aim.angle() - arc / 2, _aim.angle() + arc / 2, 16, line, 1.5)
+			pts.append(Vector2.ZERO)
+			_warn(pts)
+			_warn_arc(70.0 * t, _aim.angle() - arc / 2, _aim.angle() + arc / 2)
 		"slam":
 			draw_circle(Vector2.ZERO, _attack.radius, fill)
-			draw_arc(Vector2.ZERO, _attack.radius, 0, TAU, 40, line, 1.5)
+			_warn_arc(_attack.radius)
 			draw_circle(Vector2.ZERO, _attack.radius * t, fill)
 		_:
-			draw_arc(Vector2.ZERO, radius + 14.0 * (1.0 - t), 0, TAU, 32, line, 2.0)
+			_warn_arc(radius + 14.0 * (1.0 - t))
 			draw_circle(Vector2.ZERO, radius + 4.0, fill)
+
+
+## Warning lines have a dark rim, so they show on neon and white floors alike.
+func _warn(pts: PackedVector2Array) -> void:
+	draw_polyline(pts, Bullets.EDGE, 3.5)
+	draw_polyline(pts, WARN, 1.5)
+
+
+func _warn_arc(r: float, from := 0.0, to := TAU) -> void:
+	draw_arc(Vector2.ZERO, r, from, to, 40, Bullets.EDGE, 3.5)
+	draw_arc(Vector2.ZERO, r, from, to, 40, WARN, 1.5)

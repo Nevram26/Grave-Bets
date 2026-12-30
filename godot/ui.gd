@@ -418,7 +418,7 @@ func popup(text: String, world: Vector2, color: Color) -> void:
 
 func _text(pos: Vector2, s: String, color := Color.WHITE, px := 18, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
 	var f := ThemeDB.fallback_font
-	hud.draw_string_outline(f, pos, s, align, width, px, 6, Color(0, 0, 0, color.a))
+	hud.draw_string_outline(f, pos, s, align, width, px, 10, Color(0, 0, 0, color.a))
 	hud.draw_string(f, pos, s, align, width, px, color)
 
 

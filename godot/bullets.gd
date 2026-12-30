@@ -20,6 +20,8 @@ class Bullet:
 const CARDS := [preload("res://art/card_spades.png"), preload("res://art/card_hearts.png"),
 	preload("res://art/card_clubs.png"), preload("res://art/card_diamonds.png")]
 
+const EDGE := Color("12060c")  # dark rim, so shots show on any floor
+
 var game: Game
 var list: Array[Bullet] = []
 
@@ -73,6 +75,7 @@ func _step(b: Bullet, delta: float) -> bool:
 func _draw() -> void:
 	for b in list:
 		if b.hostile:
+			draw_circle(b.pos, b.radius + 3.5, EDGE)
 			draw_circle(b.pos, b.radius + 2.5, Color("ff2e63"))
 			if b.card:
 				draw_set_transform(b.pos, b.vel.angle() + PI / 2, Vector2.ONE * 9.0 / b.card.get_height())
@@ -82,5 +85,6 @@ func _draw() -> void:
 				draw_circle(b.pos, b.radius + 0.5, Color("fff1d6"))
 		else:
 			var tail := b.vel.normalized() * 6.0
+			draw_line(b.pos - tail * 1.2, b.pos + tail * 0.2, EDGE, 5.0)
 			draw_line(b.pos - tail, b.pos, b.color, 3.0)
 			draw_circle(b.pos, 1.5, Color.WHITE)
