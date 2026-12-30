@@ -2,6 +2,9 @@ class_name Player
 extends CharacterBody2D
 
 const RADIUS := 5.0
+const HAND := Vector2(4, -2.5)  # where the gun arm pivots, facing right; within RADIUS, so never in a wall
+const GUN_REST := -2.0  # gun.offset.x between shots
+const BARREL := 12  # pixels from HAND to the end of the barrel
 
 var game: Game
 var aim := Vector2.RIGHT
@@ -24,17 +27,28 @@ var _clock := 0.0
 
 func _ready() -> void:
 	Data.dress(body, Data.PLAYER.sprite)
+	gun.self_modulate = Data.FIGURE
 
 
 func _physics_process(delta: float) -> void:
 	for t in ["dash_cd", "iframes", "fire_cd", "active_cd", "alt_cd"]:
 		set(t, maxf(get(t) - delta, 0.0))
-	aim = ((aim_override if aim_override != null else get_global_mouse_position()) - global_position).normalized()
-	if aim == Vector2.ZERO:
-		aim = Vector2.RIGHT
+	_point_at(aim_override if aim_override != null else get_global_mouse_position())
 	_move(delta)
 	_shoot(delta)
 	_animate(delta)
+
+
+## Aims from the hand, not the feet, so shots cross whatever the cursor is on.
+func _point_at(target: Vector2) -> void:
+	var left := target.x < global_position.x
+	body.flip_h = left
+	gun.flip_v = left
+	gun.position = HAND * Vector2(-1.0 if left else 1.0, 1.0)
+	aim = (target - global_position - gun.position).normalized()
+	if aim == Vector2.ZERO:
+		aim = Vector2.LEFT if left else Vector2.RIGHT
+	gun.rotation = aim.angle()
 
 
 func _move(delta: float) -> void:
@@ -111,11 +125,20 @@ func _fire_chamber(c: String) -> void:
 		b.pierce = c == "black"
 	game.sfx("shoot")
 	game.shake(3.0 if c == "green" else 1.2)
-	gun.offset.x -= 14.0
+	gun.offset.x = GUN_REST - 3.0
 
 
+## End of the barrel, or as far along it as is clear: never in a wall, never past a foe at point blank.
 func muzzle() -> Vector2:
-	return global_position + aim * 7.0
+	var tip := global_position
+	for d in BARREL + 1:
+		var p := global_position + gun.position + aim * d
+		if game.is_solid(p):
+			break
+		tip = p
+		if game.enemies.any(func(e: Enemy): return p.distance_to(e.global_position) < e.radius):
+			break
+	return tip
 
 
 func use_active() -> void:
@@ -155,10 +178,6 @@ func hurt(dmg: int, forced := false) -> bool:
 func _animate(delta: float) -> void:
 	_clock += delta
 	body.frame = Data.frame("hurt", 0.0) if game.pain > 0.55 else Data.loop("walk" if velocity.length() > 10.0 else "idle", _clock)
-	body.flip_h = aim.x < 0.0
 	body.modulate = Color(1, 1, 1, 0.45) if iframes > 0.0 and fmod(iframes, 0.14) < 0.07 else Color.WHITE
-	gun.offset.x = move_toward(gun.offset.x, 0.0, delta * 120.0)
-	gun.position = aim * 8.0 + Vector2(0, 1)
-	gun.rotation = aim.angle()
-	gun.flip_v = aim.x < 0.0
-	gun.z_index = -1 if aim.y < -0.3 else 1
+	gun.modulate = body.modulate
+	gun.offset.x = move_toward(gun.offset.x, GUN_REST, delta * 20.0)

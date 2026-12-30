@@ -20,6 +20,7 @@ func _init() -> void:
 	relics_and_odds()
 	saves()
 	content()
+	muzzle()
 	print("%d checks, %d failed" % [count, failed])
 	quit(1 if failed else 0)
 
@@ -228,3 +229,33 @@ func content() -> void:
 	for w in Data.WAGERS:
 		ok(not ids.has(w.id) and w.cond in ["hits", "time", "dash", "elite"] and w.mult > 1.0, "wager " + w.id)
 		ids[w.id] = true
+
+
+## Pressed against a wall or cover on any side, at any angle, shots start in the open and on the aim line.
+func muzzle() -> void:
+	var p: Player = load("res://player.tscn").instantiate()
+	p.body = p.get_node("Body")
+	p.gun = p.get_node("Gun")
+	p.game = Game.new()
+	var mid := p.game.center(Vector2i(10, 10))
+	for wall: Vector2i in [Vector2i(9, 10), Vector2i(11, 10), Vector2i(10, 9), Vector2i(10, 11), Vector2i(9, 9), Vector2i(11, 9), Vector2i(9, 11), Vector2i(11, 11), Vector2i(20, 20)]:
+		p.game._solid = {wall: true}
+		p.position = mid + Vector2(wall - Vector2i(10, 10)).limit_length(1.5) * 2.9 if wall.x < 20 else mid
+		for i in 72:
+			var target := p.position + Vector2.from_angle(TAU * i / 72.0) * 60.0
+			p._point_at(target)
+			var m := p.muzzle()
+			ok(not p.game.is_solid(m), "muzzle clear of wall %s at %d degrees" % [wall, i * 5])
+			ok(absf((target - m).cross(p.aim)) < 0.01, "shot crosses the cursor beside %s at %d degrees" % [wall, i * 5])
+			ok(wall.x < 20 or absf(m.distance_to(p.position + p.gun.position) - Player.BARREL) < 0.01, "in the open, shots leave the end of the barrel")
+	var foe: Enemy = load("res://enemy.tscn").instantiate()
+	p.game.enemies = [foe]
+	p.game._solid = {}
+	for i in 72:
+		foe.position = p.position + Vector2.from_angle(TAU * i / 72.0) * 9.0
+		p._point_at(foe.position)
+		var first := p.muzzle() + p.aim * Data.REVOLVER.speed / 60.0  # bullets move once before they can hit
+		ok(first.distance_to(foe.position) < foe.radius + 2.5, "point blank shot lands at %d degrees" % (i * 5))
+	foe.free()
+	p.game.free()
+	p.free()

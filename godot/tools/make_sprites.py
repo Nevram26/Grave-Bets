@@ -6,6 +6,7 @@
 Redrawing overwrites hand edits, so name only the sheets you want.
 Each sheet is a 6 x 6 grid of square frames, facing right, one animation per row:
 idle (4 frames), walk (6), windup (3), attack (3), hurt (1), death (4).
+The exception is revolver: one 16 x 10 picture of Luciano's gun arm, pointing right.
 """
 import math
 import sys
@@ -168,6 +169,16 @@ def luciano(c, p):
     c.p(11, 7, "q"); c.r(8, 8, 15, 9, "r"); c.r(8, 9, 15, 9, "R")   # hollow cheek, scarf over the mouth
     c.r(9, 1, 14, 3, "K"); c.p(9, 1, "k"); c.p(12, 1, "k"); c.r(9, 3, 14, 3, "r")   # dented crown
     c.r(6, 4, 18, 4, "K"); c.p(5, 3, "K"); c.r(16, 5, 18, 5, "k")   # brim pulled low in front
+
+
+def revolver():
+    """Luciano's gun arm. The barrel runs along the middle, so flipping it keeps the aim line."""
+    c = Canvas(16)
+    c.r(1, 4, 2, 6, "k"); c.r(3, 5, 4, 7, "s")                # sleeve, fist
+    c.p(4, 8, "n"); c.p(5, 7, "n"); c.p(4, 3, "M")            # butt, hammer
+    c.r(5, 3, 8, 6, "M"); c.p(6, 4, "q"); c.p(6, 6, "q")      # fluted cylinder
+    c.r(9, 4, 13, 5, "M"); c.p(13, 3, "M")                    # barrel, sight
+    return c.image().crop((0, 0, 16, 10))
 
 
 def valerie(c, p):
@@ -456,9 +467,10 @@ def sheet(name):
 
 if __name__ == "__main__":
     names = list(SHEETS) if "--all" in sys.argv else sys.argv[1:]
-    if not names or any(n not in SHEETS for n in names):
-        sys.exit(__doc__ + "\nSheets: " + ", ".join(SHEETS))
+    if "--all" in sys.argv: names.append("revolver")
+    if not names or any(n not in SHEETS and n != "revolver" for n in names):
+        sys.exit(__doc__ + "\nSheets: " + ", ".join(SHEETS) + ", revolver")
     OUT.mkdir(parents=True, exist_ok=True)
     for n in names:
-        sheet(n).save(OUT / f"{n}.png")
+        (revolver() if n == "revolver" else sheet(n)).save(OUT / f"{n}.png")
     print("drew", ", ".join(names))
