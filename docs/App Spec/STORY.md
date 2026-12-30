@@ -173,7 +173,9 @@ A guard who locked the doors during a fire, because nobody had paid yet. The Hou
 
 ## Madam Aurelia
 
-She staked her face, and won. So she did it again, and kept what she won. She wears all of them, and no longer remembers which was hers. When she is hurt, one of them flinches. That's the real one.
+Every guest in the VIP Suite has a candle, for the years they have left. She burned through hers in a week. Then she started on everyone else's.
+
+She doesn't keep them, the way the Centurion would. She uses them up and wants another. The wax never comes off, so she is mostly other people now. When she is hurt, one flame flinches. That one is hers, and there isn't much of it left.
 
 ## Midas Vance, the Grand Dealer
 
