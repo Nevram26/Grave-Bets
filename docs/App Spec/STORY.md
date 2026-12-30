@@ -140,6 +140,14 @@ Nobody told her what was in the pot until it had been collected.
 | 4 | The VIP Suite | Madam Aurelia | For guests who can afford to forget why they came. |
 | 5 | The Penthouse | Midas Vance | White, silent and very clean. |
 
+Every floor is rotten, and each one rots differently. Colours and materials are in section 18.1 of the design spec.
+
+- **The Slots** are worn out. Iron, oil and purple bulbs that should have been changed years ago. Nobody has the shift for it.
+- **The Parlour** is faded glamour. The velvet is stained and half the sign is dead, but the half that works is still pink.
+- **The Vaults** are greed. Everything is polished. The bones are filed with the gold, because both were owed.
+- **The VIP Suite** is actual rot. There is mould under the wallpaper, and the mirrors are covered at Madam Aurelia's request.
+- **The Penthouse** is too clean. The gold statues used to be people. Midas has them dusted.
+
 ## Staff on the first floor
 
 - **Card Bats:** hands that were folded too early.

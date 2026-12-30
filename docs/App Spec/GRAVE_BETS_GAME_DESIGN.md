@@ -21,7 +21,7 @@ The first floor is playable from start to finish. Exact numbers live in `godot/d
 | Characters | Luciano | Val, Buster, Silas, Roxanne (sprites drawn, not playable) |
 | Enemies | Card Bat, Ghost Dealer, Dice Spider, Bouncer | Enemies for floors 2 to 5 |
 | Bosses | Pitboss Jenkins | The other four |
-| Floors | The Slots; deeper floors reuse it at higher difficulty | Looks for floors 2 to 5 |
+| Floors | The Slots; deeper floors reuse it at higher difficulty | A look for each floor (section 18.1); all of them share one for now |
 | Rooms | Normal, Elite, Treasure, Shop, Danger, Boss | Sanctuary, rare events |
 | Wagers | 8, covering pre-room, Danger Room and mid-combat | More variety |
 | Relics | 7 | 5 to 10 is the MVP target |
@@ -340,15 +340,21 @@ Floor maps may contain:
 
 ### Floors
 
-| Floor | Name | Boss |
-|---|---|---|
-| 1 | The Slots | Pitboss Jenkins |
-| 2 | The Parlour | The Card-Shark Sisters |
-| 3 | The Vaults | The Centurion |
-| 4 | The VIP Suite | Madam Aurelia |
-| 5 | The Penthouse | Midas Vance |
+| Floor | Name | Theme | How it rots | Boss |
+|---|---|---|---|---|
+| 1 | The Slots | Industrial | Worn out | Pitboss Jenkins |
+| 2 | The Parlour | Neon | Faded glamour | The Card-Shark Sisters |
+| 3 | The Vaults | Polished gold | Greed | The Centurion |
+| 4 | The VIP Suite | Decaying green | Actual rot | Madam Aurelia |
+| 5 | The Penthouse | Stark white | Too clean | Midas Vance |
 
-Floors 2 to 5 are post-MVP. Boss mechanics are in section 14.8.
+The look of each floor is in section 18.1. Boss mechanics are in section 14.8.
+
+Rooms and lighting change per floor first. Each floor should later get its own enemies as well; until then they all share the first floor's. The old prototype's drones, turrets and robots don't fit the story and are not coming back.
+
+After floor 5 the run loops back to The Slots, harder and visibly more decayed each time, until the real ending exists (STORY.md, section 6).
+
+New enemies, bosses and finished content for floors 2 to 5 are post-MVP.
 
 ### Treasure rooms
 
@@ -939,7 +945,8 @@ Visual target:
 - ugly, but never realistic or lingering gore.
 
 Rules that keep it playable:
-- attack warnings are the brightest thing on screen, always;
+- attack warnings are the easiest thing on screen to see, on every floor, and carry a dark outline so they hold up against any floor colour;
+- bullets carry a dark outline too, so pale ones don't vanish on a pale floor;
 - characters and enemies stand out from the floor, however dark the room is;
 - low-health and hit effects pulse slowly and never strobe.
 
@@ -959,7 +966,28 @@ Visual motifs:
 - ghostly dealers;
 - cursed machines.
 
-## 18.1 Sprite Pipeline
+## 18.1 Floor Themes
+
+**Every floor is rotten, and each one rots differently.** The grim mood is shared. The colours, materials, light and fog are not.
+
+| Floor | What you see | Light and fog | Base | Border | Accent |
+|---|---|---|---|---|---|
+| 1. The Slots | Dark iron plates, rivets, pipes, dead slot machines, oil stains | Sickly violet bulbs that flicker | `#1a1a2e` | `#8b5cf6` | `#7c3aed` |
+| 2. The Parlour | Stained velvet, card tables, broken signs | A dark, smoky room with buzzing pink tubes | `#0a0a2e` | `#ff1493` | `#a855f7` |
+| 3. The Vaults | Black stone, brass bars, stacked coins, bones among the gold | Low amber glints, almost no fog | `#0d0d00` | `#ffd700` | `#b8860b` |
+| 4. The VIP Suite | Mouldy wallpaper, dead plants, covered mirrors, masks | Murky green, the thickest fog | `#0a1208` | `#4a6741` | `#5c4033` |
+| 5. The Penthouse | Bare white marble, gold statues that used to be people | Cold and bright, no fog and no grime | `#f0f0f0` | `#00ffff` | `#00bfff` |
+
+The colours are the starting palette, to be adjusted by eye in the game.
+
+Rules for each floor:
+- **The Slots:** the iron stays dark. Purple belongs to the lights, not to everything.
+- **The Parlour:** neon stays on the walls, never on the floor, because its pink is too close to the red of an attack warning.
+- **The Vaults:** decorative gold must not look like a coin you can pick up.
+- **The VIP Suite:** fog never hides an enemy, a bullet or a warning.
+- **The Penthouse:** white walls over a cool mid-grey floor, so pale bullets and effects stay visible. After four filthy floors, the spotless one should feel the most wrong.
+
+## 18.2 Sprite Pipeline
 
 The renderer must support replaceable sprite sheets.
 
