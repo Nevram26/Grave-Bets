@@ -58,14 +58,13 @@ func _move(delta: float) -> void:
 		dash_left -= delta
 		velocity = _dash_vel
 	else:
-		velocity = velocity.move_toward(dir * Data.PLAYER.speed, 1100.0 * delta)  # ~0.09s to full speed or stop
+		velocity = velocity.move_toward(dir * Data.PLAYER.speed * (1.25 if game.run.drink_id == "espresso" else 1.0), 1100.0 * delta)  # ~0.09s to full speed or stop
 		if Input.is_action_just_pressed("dash") and dash_cd <= 0.0 and game.run.twist != "no_dash":
 			_dash_vel = (dir if dir != Vector2.ZERO else aim).normalized() * Data.PLAYER.dash_dist / Data.PLAYER.dash_time
 			dash_left = Data.PLAYER.dash_time
-			dash_cd = Data.PLAYER.dash_cd
+			dash_cd = Data.PLAYER.dash_cd * (0.6 if game.run.drink_id == "espresso" else 1.0)
 			iframes = maxf(iframes, Data.PLAYER.dash_iframes)
 			game.sfx("dash")
-			game.wagers_settled(game.run.wager_event("dash"))
 	move_and_slide()
 
 
@@ -106,7 +105,7 @@ func _shoot(delta: float) -> void:
 
 func start_reload() -> void:
 	var run := game.run
-	if reload_left <= 0.0 and run.reserve > 0 and (run.russian or run.cylinder.size() < run.mag()):
+	if reload_left <= 0.0 and run.reserve > 0 and (run.russian or run.cylinder.size() < run.mag() or "skull" in run.cylinder):
 		reload_left = Data.REVOLVER.reload * (1.0 - 0.06 * int(Save.meta.upgrades.get("reload", 0)))
 
 
@@ -167,12 +166,18 @@ func on_graze() -> void:
 		game.sfx("chip")
 
 
-## Returns true if the hit landed. `forced` is self-inflicted: it ignores i-frames and wagers.
+## Returns true if the hit landed. `forced` is self-inflicted: it ignores i-frames, armor and wagers.
 func hurt(dmg: int, forced := false) -> bool:
 	if game.run.hp <= 0 or (iframes > 0.0 and not forced):
 		return false
-	game.run.take_damage(dmg)
 	iframes = Data.PLAYER.hurt_iframes
+	if game.run.armor > 0 and not forced:  # the marker takes the whole hit, so wagers never hear of it
+		game.run.armor -= 1
+		game.sfx("hit")
+		game.shake(2.0)
+		game.ui.popup("Blocked", global_position + Vector2(0, -16), "G4")
+		return true
+	game.run.take_damage(dmg)
 	game.sfx("hurt")
 	game.shake(5.0)
 	game.pain = 1.0

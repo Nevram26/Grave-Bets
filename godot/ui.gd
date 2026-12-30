@@ -284,11 +284,9 @@ func _plain(s: String) -> String:
 const HOUSE := "B3"  # colour of anything the House says
 
 
-func wager(o: Dictionary, must: bool, done: Callable, secs := 0.0) -> void:
+func wager(o: Dictionary, done: Callable, secs := 0.0) -> void:
 	var lose: String = "You lose the stake. " + {
 		"low": "Streak drops by 1.", "medium": "Streak is halved.", "high": "Streak resets.", "all_in": "Streak resets."}[o.tier]
-	if o.has("curse"):
-		lose += " Cursed: -5 Luck for the run."
 	if game.run.has("dead_mans_hand"):
 		lose = "You lose the stake. Dead Man's Hand wipes your streak."
 	if game.run.has("insurance"):
@@ -300,11 +298,10 @@ func wager(o: Dictionary, must: bool, done: Callable, secs := 0.0) -> void:
 		TIER[o.tier], stake, o.text, o.payout, lose]
 	var no := func():
 		done.call(false)
-		if not must:
-			say(Data.line("decline"))
+		say(Data.line("decline"))
 	show_modal(o.title, body, [
 		{"text": "Accept the wager", "use": func(): done.call(true)},
-		{"text": "Back to the map" if must else "Decline (no penalty)", "use": no}], secs, no)
+		{"text": "Decline (no penalty)", "use": no}], secs, no)
 
 
 func chest(offer: Array, done: Callable) -> void:
@@ -332,10 +329,20 @@ func chip_chest(n: int, done: Callable) -> void:
 		{"text": "Leave it for now", "use": func(): done.call("")}])
 
 
+func fountain(done: Callable) -> void:
+	var run := game.run
+	var f: Dictionary = Data.FOUNTAIN
+	show_modal("Fountain of Misfortune", "It has heard worse than yours. It drinks once.\n\nMisfortune: [color=#e5483c]%d of %d[/color], one for every bet you lose.\n\n[color=#ecc976]Toss in %d Chips[/color]\n%d%%  a drink\n%d%%  %d Chips\n%d%%  a marker, which blocks one hit\n[color=#e5483c]%d%%  a curse: your next fight has a twist and pays nothing[/color]" % [
+		run.misfortune, f.max_misfortune, f.cost, f.odds.drink, f.odds.chips, f.chips, f.odds.armor, f.odds.curse], [
+		{"text": "Give it your bad luck: +%d Luck this run" % (run.misfortune * f.luck), "disabled": run.misfortune == 0, "use": func(): done.call("give")},
+		{"text": "Toss in %d of your %d Chips" % [f.cost, run.chips], "disabled": run.chips < f.cost, "use": func(): done.call("toss")},
+		{"text": "Walk away", "use": func(): done.call("")}])
+
+
 func _standing() -> String:
 	var run := game.run
 	var mult := run.payout_mult()
-	return "Health %d/%d   Luck %d   Streak %d%s" % [run.hp, run.max_hp, run.luck(), run.streak, "   Payouts %.2fx" % mult if mult > 1.0 else ""]
+	return "Health %d/%d   Luck %d   Misfortune %d   Streak %d%s" % [run.hp, run.max_hp, run.luck(), run.misfortune, run.streak, "   Payouts %.2fx" % mult if mult > 1.0 else ""]
 
 
 func pause() -> void:
@@ -688,18 +695,18 @@ func _draw_purse() -> void:
 		var stacks := game.chip_heights([3, 5])
 		for i in 2:
 			hud.draw_texture_rect_region(Data.house("chips"), Rect2(451 + i * 11, 2, 12, 36), Rect2((stacks[i] - 1) * 12, i * 36, 12, 36))
-		var w := _text(hud, Vector2(446, 15), str(run.pot), "G4", true, 2)
-		if run.twist != "":
-			_text(hud, Vector2(438 - w, 18), "Twist: %s" % Data.TWISTS[run.twist], "R4", false, 2)
-		elif game.room_type == "Boss":
-			_text(hud, Vector2(438 - w, 18), "House money", "B4", false, 2)
+		x = 438 - _text(hud, Vector2(446, 15), str(run.pot), "G4", true, 2)
+	else:
+		x = 476
+	if run.twist != "":
+		_text(hud, Vector2(x, 18), "Twist: %s" % Data.TWISTS[run.twist].name, "R4", false, 2)
+	elif run.cursed:
+		_text(hud, Vector2(x, 18), "Cursed", "R4", false, 2)
+	elif game.room_type == "Boss" and run.pot > 0:
+		_text(hud, Vector2(x, 18), "House money", "B4", false, 2)
 	var y := 38
 	for w: Dictionary in run.active:
-		var note := "no dashing"
-		if w.has("secs"):
-			note = "%.1fs left" % maxf(w.left, 0.0)
-		elif w.cond == "hits":
-			note = "%d more hits allowed" % (w.limit - w.hits)
+		var note := "%.1fs left" % maxf(w.left, 0.0) if w.has("secs") else "%d more hits allowed" % (w.limit - w.hits)
 		_text(hud, Vector2(476, y), "%s: %s" % [w.title, note], "G4", false, 2)
 		_text(hud, Vector2(476, y + 11), "%d Chips for %d" % [w.stake, w.payout], "B3", false, 2)
 		y += 25
@@ -731,9 +738,11 @@ func _draw_vitals() -> void:
 	for i in run.armor:
 		_piece(hud, Data.MARKER, Vector2(101 + i * 13, 251))
 	if run.drink > 0:
-		_piece(hud, Data.BOTTLE, Vector2(119, 251))
-		for i in 3:
-			_piece(hud, Data.PIP if i < run.drink else Data.PIP_OFF, Vector2(130 + i * 7, 256))
+		var x := 119 + 13 * maxi(run.armor - 1, 0)
+		_piece(hud, Data.BOTTLE, Vector2(x, 251))
+		for i in Data.DRINK_ROOMS:
+			_piece(hud, Data.PIP if i < run.drink else Data.PIP_OFF, Vector2(x + 11 + i * 7, 256))
+		_text(hud, Vector2(x + 34, 250), Data.DRINKS[run.drink_id].name, "B3")
 
 
 ## Rooms fill in as you find them. A hidden room stays off the map until you stand in it.
@@ -784,12 +793,13 @@ func _draw_boss() -> void:
 func _draw_choice() -> void:
 	var run := game.run
 	for side: Array in [
-			[8, "G4", "Take it", "+%d Chips" % run.pot, "They are yours.", "Pot back to zero."],
-			[350, "R4", "Let it ride", "Pot becomes %d" % (run.pot * Data.POT.ride), "Next: %s." % Data.TWISTS[run.next_twist], "Fall and lose it."]]:
+			[8, "G4", "Take it", "+%d Chips" % run.pot, "They are yours.", "Pot back to zero.", ""],
+			[350, "R4", "Let it ride", "Pot becomes %d" % (run.pot * run.ride_mult()), "Next: %s." % Data.TWISTS[run.next_twist].name, Data.TWISTS[run.next_twist].text, "Fall and lose it."]]:
 		var x: int = side[0] + 9
 		_text(hud, Vector2(x, 116), side[2], side[1], true)
 		_text(hud, Vector2(x, 136), side[3])
 		_text(hud, Vector2(x, 154), side[4], "B3")
 		_text(hud, Vector2(x, 168), side[5], "B3")
+		_text(hud, Vector2(x, 182), side[6], "B3")
 	if game.nearest_thing().is_empty():
 		_text(hud, Vector2(240, 196), "Step into a circle", "B4", false, 1)

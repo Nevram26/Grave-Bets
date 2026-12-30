@@ -111,8 +111,7 @@ func menus() -> void:
 		var open := game.run.reachable()
 		var want := ["Danger", "Shop", "Treasure", "Elite", "Normal", "Boss"]
 		open.sort_custom(func(a, b): return want.find(game.run.map[a].type) < want.find(game.run.map[b].type))
-		# Danger is refused when broke, so fall through to the next route on a retry.
-		game.choose_node(open[(idle / 20) % open.size()] if idle > 60 else open[0])
+		game.choose_node(open[0])
 	elif is_instance_valid(ui.modal):
 		var title: String = ui.modal.find_children("*", "Label", true, false)[0].text
 		note("%s %d" % [title, frame / 600])
@@ -133,6 +132,10 @@ func menus() -> void:
 			box.text = args.get("seed", "bot")
 			press(ui.modal, "New run")
 		elif not press(ui.modal, "Accept") and not press(ui.modal, "Double") and not press(ui.modal, "Take"):
+			if title == "Fountain of Misfortune":
+				seen["fountain"] = true
+				if press(ui.modal, "Give") or press(ui.modal, "Toss") or press(ui.modal, "Walk"):
+					return
 			press(ui.modal, "Resume")
 
 
@@ -163,7 +166,7 @@ func fight() -> void:
 		Input.action_release("fire")
 		var goal: Dictionary = {}
 		for t in game.things:
-			var wanted: bool = t.text.begins_with("Take") or t.text.begins_with("Open") or (t.has("cost") and t.cost <= game.run.chips - 40 and not t.text.begins_with("Reroll") and not (t.text.begins_with("Heal") and game.run.hp >= game.run.max_hp - 30) and not (t.text.contains("rounds") and game.run.reserve > 40))
+			var wanted: bool = ((t.text.begins_with("Take") or t.text.begins_with("Marker")) and (game.run.armor < Data.MAX_ARMOR or not t.text.to_lower().contains("marker")) and not t.has("cost")) or (t.text.begins_with("Drink") and game.run.drink == 0) or t.text.begins_with("Open") or (t.text.begins_with("Look") and (game.run.chips >= Data.FOUNTAIN.cost or game.run.misfortune > 0)) or (t.has("cost") and t.cost <= game.run.chips - 40 and not t.text.begins_with("Reroll") and not (t.text.begins_with("Marker") and game.run.armor >= Data.MAX_ARMOR) and not (t.text.contains(" rooms") and game.run.drink > 0) and not (t.text.begins_with("Heal") and game.run.hp >= game.run.max_hp - 30) and not (t.text.contains("rounds") and game.run.reserve > 40))
 			if wanted:
 				goal = t
 		if not goal.is_empty() and game.fighting == "" and game.rooms.values().any(func(r): return r.kind == "fight" and not r.done):
@@ -189,6 +192,10 @@ func fight() -> void:
 			if e.position.distance_to(p.position) < foe.position.distance_to(p.position):
 				foe = e
 		note("fight %d %d" % [game.run.node, foe.hp / 20])
+		if game.run.twist != "" and not args.has("until"):
+			seen["twist"] = true
+		if game.run.twist == "dark" and game._dark == 1.0:
+			shot("dark")
 		var to := foe.position - p.position
 		p.aim_override = foe.position
 		dir = game.way(p.position, foe.position) if to.length() > 150 else to.orthogonal().normalized() * (1 if frame / 150 % 2 else -1) + (to.normalized() * (to.length() - 110) / 60.0).limit_length()

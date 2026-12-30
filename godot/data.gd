@@ -97,8 +97,31 @@ const STAGES := {
 
 ## The pot. Every fight you win feeds it; between two fights you take it or let it ride.
 ## `up` is the share of health you get up with after a fall that costs you the pot.
-const POT := {"ride": 2, "house": 60, "up": 0.5}
-const TWISTS := {"no_dash": "no dash", "half_ammo": "half ammo"}
+## A Boss or Danger stage starts with Chips already in it.
+const POT := {"ride": 2, "blood_ride": 3, "Boss": 60, "Danger": 40, "up": 0.35}
+
+## Rule on the fight you let it ride on. Both texts have to fit beside the circles: about 20 letters.
+const TWISTS := {
+	"no_dash": {"name": "No dash", "text": "Your feet are stuck."},
+	"half_ammo": {"name": "Half ammo", "text": "Three rounds a load."},
+	"dark": {"name": "Lights out", "text": "You see a few steps."},
+	"crowd": {"name": "Full house", "text": "One extra wave."},
+	"fast": {"name": "Loaded dice", "text": "Faster bullets."},
+	"bad_round": {"name": "One bad round", "text": "Reload to toss it."},
+	"dry": {"name": "Last call", "text": "Only Chips drop."},
+}
+
+## Each drink lasts DRINK_ROOMS won fights, and a new one replaces the old.
+const DRINK_ROOMS := 3
+const DRINKS := {
+	"whiskey": {"name": "Whiskey", "text": "+30% damage"},
+	"espresso": {"name": "Espresso", "text": "faster feet and dash"},
+	"champagne": {"name": "Champagne", "text": "+15 Luck"},
+}
+const MAX_ARMOR := 2  # markers held at once; each blocks one hit
+
+## The hidden room: trade lost bets for Luck, or toss Chips in. `odds` are out of 100.
+const FOUNTAIN := {"cost": 20, "chips": 60, "luck": 5, "max_misfortune": 3, "odds": {"drink": 40, "chips": 25, "armor": 15, "curse": 20}}
 
 const PLAYER := {
 	"hp": 90, "luck": 10, "chips": 60, "speed": 95.0,
@@ -145,21 +168,16 @@ const ROOMS := {
 	"Normal": {"waves": [3, 3], "chips": 15, "relic": 0.0, "weight": 0.5, "ink": "B4", "info": ["Connected rooms full of the House staff.", "Every room you clear feeds the pot."]},
 	"Elite": {"waves": [3, 3], "chips": 40, "relic": 1.0, "weight": 0.15, "ink": "R4", "info": ["Connected rooms, one dangerous guard.", "Beat it and pick one of two relics."]},
 	"Treasure": {"waves": [], "chips": 0, "relic": 0.0, "weight": 0.1, "ink": "G4", "info": ["One quiet room with one chest.", "Take what is inside, or bet it."]},
-	"Shop": {"waves": [], "chips": 0, "relic": 0.0, "weight": 0.1, "ink": "T2", "info": ["One quiet room. Rounds, bandages, relics.", "No refunds. That goes for you as well."]},
-	"Danger": {"waves": [4, 5], "chips": 60, "relic": 0.6, "weight": 0.15, "ink": "V4", "info": ["You must bet before the door opens.", "Bigger pots and worse company."]},
+	"Shop": {"waves": [], "chips": 0, "relic": 0.0, "weight": 0.1, "ink": "T2", "info": ["One quiet room. Rounds, drinks, relics.", "No refunds. That goes for you as well."]},
+	"Danger": {"waves": [4, 5], "chips": 60, "relic": 0.6, "weight": 0.15, "ink": "V4", "info": ["The pot starts at 40, with a twist on.", "Bigger pots and worse company."]},
 	"Boss": {"waves": [1], "chips": 150, "relic": 1.0, "weight": 0.0, "ink": "R4", "info": ["Pitboss Jenkins is on shift.", "The House starts the pot for you."]},
 }
 const STAGE_CHEST := 30  # Chips in the chest of a connected stage
 
-## cond: hits (fail when hit more than `limit` times) | dash (fail on dash)
-##       time (fail when `secs` run out) | elite (kill the elite within `secs`)
+## cond: hits (fail when hit more than `limit` times)
+##       elite (kill the elite within `secs`)
 const WAGERS := [
-	{"id": "not_a_scratch", "title": "Not a Scratch", "cat": "room", "tier": "medium", "cond": "hits", "limit": 0, "min": 15, "pct": 0.2, "mult": 3.0, "text": "Win the first fight without being hit."},
-	{"id": "beat_the_clock", "title": "Beat the Clock", "cat": "room", "tier": "low", "cond": "time", "secs": 40.0, "min": 10, "pct": 0.12, "mult": 2.2, "text": "Win the first fight within 40 seconds."},
-	{"id": "cement_shoes", "title": "Cement Shoes", "cat": "room", "tier": "low", "cond": "dash", "min": 10, "pct": 0.15, "mult": 2.4, "text": "Win the first fight without dashing."},
 	{"id": "all_in", "title": "All In", "cat": "room", "tier": "all_in", "cond": "hits", "limit": 1, "min": 40, "pct": 1.0, "mult": 2.5, "streak": 5, "text": "Win the first fight and be hit no more than once."},
-	{"id": "graveyard_shift", "title": "Graveyard Shift", "cat": "danger", "tier": "high", "cond": "hits", "limit": 2, "min": 20, "pct": 0.3, "mult": 3.0, "curse": 1, "text": "Win the first fight and be hit no more than twice."},
-	{"id": "last_orders", "title": "Last Orders", "cat": "danger", "tier": "high", "cond": "time", "secs": 55.0, "min": 20, "pct": 0.3, "mult": 3.0, "curse": 1, "text": "Win the first fight within 55 seconds."},
 	{"id": "bounty", "title": "Bounty", "cat": "elite", "tier": "medium", "cond": "elite", "secs": 12.0, "min": 10, "pct": 0.15, "mult": 2.5, "text": "Finish the wounded elite within 12 seconds."},
 	{"id": "double_down", "title": "Double Down", "cat": "boss", "tier": "high", "cond": "hits", "limit": 2, "min": 20, "pct": 0.3, "mult": 3.5, "text": "Beat Jenkins and be hit no more than twice from here."},
 ]
@@ -169,17 +187,17 @@ const TABLE_LIMIT := 80
 const ALL_IN_LIMIT := 250
 
 const RELICS := {
-	"blood_dividend": {"name": "Blood Dividend", "icon": "blood", "text": "Accepting a wager costs 8 HP. Wager payouts are 1.5x."},
-	"dead_mans_hand": {"name": "Dead Man's Hand", "icon": "skull", "text": "At 35% HP or less: +25 Luck and +40% damage. Any lost wager wipes your streak."},
-	"insurance": {"name": "Insurance", "icon": "portrait", "text": "Lost wagers refund half their stake."},
+	"blood_dividend": {"name": "Blood Dividend", "icon": "blood", "text": "Wagers and rides cost 8 HP. Wagers pay 1.5x and rides triple the pot."},
+	"dead_mans_hand": {"name": "Dead Man's Hand", "icon": "skull", "text": "At 35% HP or less: +25 Luck and +40% damage. Any lost bet wipes your streak."},
+	"insurance": {"name": "Insurance", "icon": "portrait", "text": "Lost wagers and lost rides refund half."},
 	"split_hand": {"name": "Split Hand", "icon": "shells", "text": "Every third revolver shot fires two extra bullets."},
 	"close_shave": {"name": "Close Shave", "icon": "watch", "text": "Dashing through a bullet loads one round from reserve."},
 	"marked_chamber": {"name": "Marked Chamber", "icon": "eyeball", "text": "The last round of every full reload is green."},
-	"house_money": {"name": "House Money", "icon": "coins", "text": "Kills pay double Chips while a wager is active."},
+	"house_money": {"name": "House Money", "icon": "coins", "text": "Kills pay double Chips while a wager or a ride is on."},
 }
 
-const SHOP := {"ammo": 20, "heal": 25, "relic": 60, "reroll": 15}
-const DROPS := {"ammo_chance": 0.4, "ammo": 5, "heart_chance": 0.07, "heart": 10, "clear_ammo": 6}
+const SHOP := {"ammo": 20, "heal": 25, "armor": 45, "drink": 20, "relic": 60, "reroll": 15}
+const DROPS := {"ammo_chance": 0.4, "ammo": 5, "heart_chance": 0.07, "heart": 10, "drink_chance": 0.04, "armor_chance": 0.35, "clear_ammo": 6}  # armor: Elites only
 const POINTS := {"kills": 50, "rooms": 100, "elites": 250, "bosses": 2000, "wagers_won": 200, "best_streak": 100}
 
 const UPGRADES := {

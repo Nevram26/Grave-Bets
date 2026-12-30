@@ -3,15 +3,17 @@ extends RefCounted
 ## One run's state and every rule that changes it. No nodes in here, so tests can
 ## exercise it headless and a checkpoint is just these fields.
 
-const FIELDS := ["id", "seed_text", "hp", "max_hp", "chips", "curses", "streak", "relics", "cylinder", "reserve",
-	"russian", "shots", "depth", "map", "node", "path", "cleared", "offers", "armor", "drink", "stats"]
+const FIELDS := ["id", "seed_text", "hp", "max_hp", "chips", "luck_bonus", "misfortune", "cursed", "streak", "relics", "cylinder", "reserve",
+	"russian", "shots", "depth", "map", "node", "path", "cleared", "offers", "armor", "drink", "drink_id", "stats"]
 
 var id := ""
 var seed_text := ""
 var hp := 0
 var max_hp := 0
 var chips := 0
-var curses := 0
+var luck_bonus := 0  # from the fountain, for the whole run
+var misfortune := 0  # bets lost since the fountain last took them
+var cursed := false  # the next fight gets a twist and pays nothing into the pot
 var streak := 0
 var relics: Array = []
 var cylinder: Array = []  # next chamber to fire is index 0
@@ -26,11 +28,13 @@ var cleared := true  # this stage is behind you
 var offers := {}  # node -> offer, so reopening a node cannot reroll it
 var stats := {"kills": 0, "rooms": 0, "elites": 0, "bosses": 0, "chips_earned": 0, "chips_lost": 0, "wagers": 0,
 	"wagers_won": 0, "wagers_lost": 0, "largest_wager": 0, "best_streak": 0, "damage_taken": 0}
-var armor := 0  # TODO(Marven): drawn on the HUD, but nothing grants it until its rules are agreed
-var drink := 0  # rooms the drink has left; same
+var armor := 0  # markers; each blocks one hit
+var drink := 0  # fights the drink has left
+var drink_id := ""
 # The pot is always banked before a checkpoint, so none of this is saved.
 var pot := 0
-var riding := false  # doubled, but not won yet
+var riding := false  # raised, but not won yet
+var stake := 0  # what the pot held before the ride
 var twist := ""  # rule on the fight you let it ride on
 var next_twist := ""  # what the table is offering
 var active: Array = []  # accepted wagers; always empty at a checkpoint
@@ -131,6 +135,7 @@ static func upgrade_v1(d: Dictionary) -> Dictionary:
 	var row := -1
 	if r.node >= 0 and r.node < r.map.size():
 		row = r.map[r.node].row
+	r.luck_bonus = -5 * int(d.get("curses", 0))
 	r.generate_map()
 	if row >= 20:
 		r.node = r.map.size() - 1
@@ -141,6 +146,14 @@ static func upgrade_v1(d: Dictionary) -> Dictionary:
 	var out := r.to_dict()
 	if d.get("rng") is Dictionary:
 		out.rng.merge(d.rng)
+	return out
+
+
+## Runs saved before drinks and the fountain (version 2). Offers are rolled again, as most wagers are gone.
+static func upgrade_v2(d: Dictionary) -> Dictionary:
+	var out := d.duplicate(true)
+	out.merge({"luck_bonus": -5 * int(d.get("curses", 0)), "misfortune": 0, "cursed": false, "drink_id": ""})
+	out.offers = {}
 	return out
 
 
@@ -169,21 +182,38 @@ func start_stage(i: int) -> void:
 	node = i
 	path.append(i)
 	cleared = false
-	pot = Data.POT.house if map[i].type == "Boss" else 0
+	pot = Data.POT.get(map[i].type, 0)
 	riding = false
 	twist = ""
+	if map[i].type == "Danger":
+		_begin_twist(pick("pot", Data.TWISTS.keys()))
 
 
-## A won fight: the ride is won, its twist ends, and the room pays into the pot.
-func fight_won(feed: int) -> void:
+## Doors shut. A curse from the fountain lands here, unless there is a twist on already.
+func start_fight() -> void:
+	if cursed and twist == "":
+		_begin_twist(pick("pot", Data.TWISTS.keys().filter(func(t): return t != "crowd" or map[node].type != "Boss")))
+
+
+## A won fight: the ride is won, its twist ends, and the room pays into the pot. Returns what it paid.
+func fight_won(feed: int) -> int:
+	if riding:
+		record_win()
+	if cursed:
+		cursed = false
+		feed = 0
 	riding = false
-	twist = ""
+	_end_twist()
 	pot += feed
+	drink = maxi(drink - 1, 0)
+	if drink == 0:
+		drink_id = ""
+	return feed
 
 
-## What the cage pays right now. A doubled pot is only worth half until the next fight is won.
+## What the cage pays right now. A raised pot is only worth what it held before, until the next fight is won.
 func pot_value() -> int:
-	return pot / Data.POT.ride if riding else pot
+	return stake if riding else pot
 
 
 func bank() -> int:
@@ -191,30 +221,99 @@ func bank() -> int:
 	earn(paid)
 	pot = 0
 	riding = false
-	twist = ""
+	_end_twist()
 	return paid
 
 
+func ride_mult() -> int:
+	return Data.POT.blood_ride if has("blood_dividend") else Data.POT.ride
+
+
 func let_it_ride() -> void:
-	pot *= Data.POT.ride
+	stake = pot
+	pot *= ride_mult()
 	riding = true
-	twist = next_twist
+	stats.wagers += 1
+	stats.largest_wager = maxi(stats.largest_wager, stake)
+	if has("blood_dividend"):
+		hp = maxi(hp - 8, 1)
+	_begin_twist(next_twist)
+
+
+func _begin_twist(id: String) -> void:
+	twist = id
 	if twist == "half_ammo" and not russian:
 		while cylinder.size() > mag():
 			cylinder.pop_back()
 			add_ammo(1)
+	elif twist == "bad_round":
+		_plant_bad_round()
+
+
+func _end_twist() -> void:
+	twist = ""
+	if not russian and "skull" in cylinder:
+		cylinder.erase("skull")
+		add_ammo(1)
+
+
+func _plant_bad_round() -> void:
+	if not russian and not cylinder.is_empty() and not "skull" in cylinder:
+		cylinder[rng("character").randi_range(0, cylinder.size() - 1)] = "skull"
 
 
 ## Falling with a pot costs the pot and some health. Falling with nothing on the table ends the run: false.
 func get_up() -> bool:
 	if pot <= 0:
 		return false
-	stats.chips_lost += pot_value()
+	if riding:
+		record_loss("medium", stake)
+	else:
+		stats.chips_lost += pot
 	pot = 0
 	riding = false
-	twist = ""
+	_end_twist()
 	hp = maxi(1, int(max_hp * Data.POT.up))
 	return true
+
+
+# --- Drinks, armor and the fountain ---
+
+func sip(id: String) -> void:
+	drink_id = id
+	drink = Data.DRINK_ROOMS
+
+
+func add_armor() -> bool:
+	if armor >= Data.MAX_ARMOR:
+		return false
+	armor += 1
+	return true
+
+
+## Returns the Luck gained.
+func give_misfortune() -> int:
+	var n: int = misfortune * Data.FOUNTAIN.luck
+	luck_bonus += n
+	misfortune = 0
+	return n
+
+
+## Toss Chips in the fountain: "drink", "chips", "armor", "curse", or "" when too poor.
+func toss() -> String:
+	if not spend(Data.FOUNTAIN.cost):
+		return ""
+	var what: String = Data.FOUNTAIN.odds.keys()[rng("fountain").rand_weighted(PackedFloat32Array(Data.FOUNTAIN.odds.values()))]
+	if what == "armor" and not add_armor():
+		what = "chips"  # no room for another marker
+	match what:
+		"chips":
+			earn(Data.FOUNTAIN.chips)
+		"drink":
+			sip(pick("fountain", Data.DRINKS.keys()))
+		"curse":
+			cursed = true
+	return what
 
 
 # --- Weapon ---
@@ -227,6 +326,7 @@ func reload() -> void:
 	if russian:  # walking away from the table forfeits the loaded rounds
 		cylinder = []
 		russian = false
+	cylinder.erase("skull")  # the bad round goes in the bin
 	var was_empty := cylinder.is_empty()
 	var n := maxi(0, mini(mag() - cylinder.size(), reserve))
 	reserve -= n
@@ -234,6 +334,8 @@ func reload() -> void:
 		cylinder.append(_roll_chamber())
 	if was_empty and n == mag() and has("marked_chamber"):
 		cylinder[-1] = "green"
+	if twist == "bad_round" and n > 0:
+		_plant_bad_round()
 
 
 func _roll_chamber() -> String:
@@ -267,7 +369,7 @@ func add_ammo(n: int) -> void:
 
 
 func damage_mult() -> float:
-	return 1.4 if _desperate() else 1.0
+	return (1.4 if _desperate() else 1.0) * (1.3 if drink_id == "whiskey" else 1.0)
 
 
 # --- Chips, health, relics ---
@@ -315,7 +417,7 @@ func roll_relics(n: int) -> Array:
 # --- Luck and odds ---
 
 func luck() -> int:
-	return clampi(Data.PLAYER.luck + (25 if _desperate() else 0) - 5 * curses, 0, 100)
+	return clampi(Data.PLAYER.luck + (25 if _desperate() else 0) + (15 if drink_id == "champagne" else 0) + luck_bonus, 0, 100)
 
 
 ## The one place odds are computed; the UI shows this breakdown and the roll uses `final`.
@@ -358,15 +460,13 @@ func accept(o: Dictionary) -> bool:
 	return true
 
 
-## Feed combat facts to active wagers: "hit", "dash", "elite_dead", "clear".
+## Feed combat facts to active wagers: "hit", "elite_dead", "clear".
 ## Returns [[wager, won], ...] for whatever that settled.
 func wager_event(ev: String) -> Array:
 	var done := []
 	for w in active.duplicate():
 		if ev == "clear" or (ev == "elite_dead" and w.cond == "elite"):
 			done.append([w, true])
-		elif ev == "dash" and w.cond == "dash":
-			done.append([w, false])
 		elif ev == "hit" and w.cond == "hits":
 			w.hits += 1
 			if w.hits > w.limit:
@@ -392,7 +492,6 @@ func _settle_all(done: Array) -> Array:
 			record_win()
 		else:
 			record_loss(d[0].tier, d[0].stake)
-			curses += d[0].get("curse", 0)
 	return done
 
 
@@ -402,11 +501,12 @@ func record_win() -> void:
 	stats.best_streak = maxi(stats.best_streak, streak)
 
 
-func record_loss(tier: String, stake: int) -> void:
+func record_loss(tier: String, lost: int) -> void:
 	stats.wagers_lost += 1
-	stats.chips_lost += stake
+	stats.chips_lost += lost
+	misfortune = mini(misfortune + 1, Data.FOUNTAIN.max_misfortune)
 	if has("insurance"):
-		chips += floori(stake / 2.0)
+		chips += floori(lost / 2.0)
 	streak = 0 if has("dead_mans_hand") else streak_after_loss(streak, tier)
 
 

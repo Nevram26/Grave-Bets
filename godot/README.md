@@ -44,10 +44,18 @@ Everything is drawn on one 480 x 270 grid and shown at whole multiples of it.
 - `shaders/palette.gdshader` snaps the finished picture to `Data.PAL`. `shaders/grim.gdshader` bleeds the edges at low
   health and on a hit. `shaders/rot.gdshader` rots corpses away.
 
-## The pot
+## The pot, and what feeds it
 
-Winning a room feeds the pot. Then stand in a circle: take it, or let it ride (it doubles, and the next room has a twist).
-Fall with a pot and you lose it, but get up at half health. Fall without one and the run ends. Numbers are in `Data.POT`.
+Winning a room feeds the pot. Then stand in a circle: take it, or let it ride (it doubles, and the next room has a twist
+from `Data.TWISTS`). Fall with a pot and you lose it, but get up at 35% health. Fall without one and the run ends.
+Danger stages start with 40 in the pot and a twist on; bosses start with 60. Numbers are in `Data.POT`.
+
+- **Rides are bets:** a won ride adds to your streak and a lost one halves it. All In appears at streak 5.
+  Bounty (Elites) and Double Down (the boss) are the other two wagers.
+- **Drinks** last three won fights, one at a time. **Markers** block one hit each; you can hold two.
+  Both come from the shop, the fountain and drops (markers only from Elites).
+- **The Fountain of Misfortune** sits in the hidden room, once a stage. Trade your lost bets for Luck, or toss in Chips for
+  one of the results in `Data.FOUNTAIN`.
 
 ## Your call: how much should losing hurt?
 

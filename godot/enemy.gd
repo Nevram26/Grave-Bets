@@ -175,7 +175,7 @@ func _recover() -> void:
 
 
 func _shoot(dir: Vector2) -> void:
-	var b := game.bullets.add(global_position + dir * radius, dir, _attack.speed, _attack.dmg, true)
+	var b := game.bullets.add(global_position + dir * radius, dir, _attack.speed * (1.25 if game.run.twist == "fast" else 1.0), _attack.dmg, true)
 	if _attack.shape != "ring":
 		b.violet = true
 

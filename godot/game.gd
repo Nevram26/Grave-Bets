@@ -31,6 +31,7 @@ var _paths := AStarGrid2D.new()
 var _shadows: Array[Rect2] = []
 var _cam := Vector2.ZERO
 var _shake := 0.0
+var _dark := 0.0  # 1 while the lights are out
 var pain := 0.0  # 0 to 1, read by shaders/grim.gdshader
 var _voices: Array[AudioStreamPlayer] = []
 var _sounds := {}
@@ -104,28 +105,20 @@ func open_map() -> void:
 func choose_node(i: int) -> void:
 	if not i in run.reachable():
 		return
-	var type: String = run.map[i].type
-	var cat: String = {"Danger": "danger", "Normal": "room", "Elite": "room"}.get(type, "")
-	if cat == "":
+	if not run.map[i].type in ["Normal", "Elite", "Danger"]:
 		enter(i)
 		return
 	if not run.offers.has(i):
-		run.offers[i] = run.make_offer(cat)
+		run.offers[i] = run.make_offer("room")
 	var offer: Dictionary = run.offers[i]
 	if offer.is_empty():
-		if type == "Danger":
-			ui.toast("You need at least 20 Chips to ante up here.")
-		else:
-			enter(i)
+		enter(i)
 		return
 	sfx("offer")
-	ui.wager(offer, type == "Danger", func(accepted: bool):
+	ui.wager(offer, func(accepted: bool):
 		if accepted:
 			run.accept(offer)
 			sfx("accept")
-		elif type == "Danger":
-			ui.show_map()
-			return
 		enter(i))
 
 
@@ -133,7 +126,14 @@ func enter(i: int) -> void:
 	run.start_stage(i)
 	ui.close()
 	build_stage(run.map[i].type)
+	if run.twist != "":
+		_announce_twist("The pot is %d already." % run.pot)
 	_set_playing(true)
+
+
+func _announce_twist(before: String) -> void:
+	var t: Dictionary = Data.TWISTS[run.twist]
+	ui.toast("%s %s: %s" % [before, t.name, t.text], Data.pal("R4"))
 
 
 ## Out of the stage, with whatever the pot is worth.
@@ -278,6 +278,7 @@ func build_stage(type: String) -> void:
 			pass
 		_:
 			_build_chip_chest()
+			_build_fountain()
 			_leave_thing()
 	if type in ["Shop", "Treasure"]:
 		_leave_thing()
@@ -527,7 +528,16 @@ func _start_fight() -> void:
 		_bars.append(s)
 	if not _bars.is_empty():
 		sfx("door")
+	var twisted := run.twist != ""
+	run.start_fight()
+	if run.cursed:
+		if twisted:
+			ui.toast("Cursed: this fight pays nothing.", Data.pal("R4"))
+		else:
+			_announce_twist("Cursed: this fight pays nothing.")
 	waves = Data.ROOMS[room_type].waves.duplicate()
+	if run.twist == "crowd":
+		waves.append(waves[-1])
 	_next_wave()
 
 
@@ -580,16 +590,22 @@ func enemy_died(e: Enemy) -> void:
 	e.queue_free()
 	run.stats.kills += 1
 	var n: int = e.def.chips * (3 if e.elite else 1)
-	if run.has("house_money") and not run.active.is_empty():
+	if run.has("house_money") and (run.riding or not run.active.is_empty()):
 		n *= 2
 	drop("coin", e.position, n)
 	var roll := run.rng("loot").randf()
-	if roll < Data.DROPS.ammo_chance:
+	if run.twist == "dry":
+		pass
+	elif roll < Data.DROPS.ammo_chance:
 		drop("bullets", e.position + Vector2(8, 4), Data.DROPS.ammo)
 	elif roll < Data.DROPS.ammo_chance + Data.DROPS.heart_chance:
 		drop("heart", e.position + Vector2(-8, 4), Data.DROPS.heart)
+	elif roll < Data.DROPS.ammo_chance + Data.DROPS.heart_chance + Data.DROPS.drink_chance:
+		_drop_drink(e.position)
 	if e.elite:
 		run.stats.elites += 1
+		if run.rng("loot").randf() < Data.DROPS.armor_chance:
+			_drop_armor(e.position)
 		if mid_offer.get("cat") == "elite":
 			mid_offer = {}
 		wagers_settled(run.wager_event("elite_dead"))
@@ -633,9 +649,15 @@ func _fight_won() -> void:
 	wagers_settled(run.wager_event("clear"))
 	_clear_hostile()
 	var def: Dictionary = Data.ROOMS[room_type]
-	run.fight_won(def.chips)
+	var rode := run.riding
+	var drink := run.drink_id
+	var fed := run.fight_won(def.chips)
 	run.add_ammo(Data.DROPS.clear_ammo)
-	ui.toast("Room cleared. Pot +%d, +%d rounds" % [def.chips, Data.DROPS.clear_ammo], Data.pal("G4"))
+	ui.toast("Room cleared. Pot +%d, +%d rounds" % [fed, Data.DROPS.clear_ammo], Data.pal("G4"))
+	if rode:
+		ui.toast("The ride is won. Streak %d" % run.streak, Data.pal("N2"))
+	if drink != "" and run.drink_id == "":
+		ui.toast("The %s wears off." % Data.DRINKS[drink].name)
 	if (room.guard or room_type == "Boss") and run.rng("loot").randf() < def.relic:
 		_drop_relics(run.roll_relics(2 if room_type == "Elite" else 1), room.rect.get_center() + Vector2(0, 60 if room.guard else 0))
 	if room_type == "Boss":
@@ -713,7 +735,7 @@ func choose_pot(ride: bool) -> void:
 	if ride:
 		run.let_it_ride()
 		sfx("streak")
-		ui.toast("The pot is %d. Next fight: %s." % [run.pot, Data.TWISTS[run.twist]], Data.pal("R4"))
+		_announce_twist("The pot is %d." % run.pot)
 	else:
 		ui.toast("+%d Chips" % run.bank(), Data.pal("G4"))
 		sfx("win")
@@ -770,7 +792,79 @@ func _remove_relic_things(id: String) -> void:
 			_remove_thing(t)
 
 
+## A drink or a marker left on the floor. Taken with E, so walking past never swaps your drink.
+func _drop_drink(at: Vector2) -> void:
+	var id: String = run.pick("loot", Data.DRINKS.keys())
+	var d: Dictionary = Data.DRINKS[id]
+	_floor_thing(at, Data.BOTTLE, "Drink the %s: %s, %d rooms" % [d.name, d.text, Data.DRINK_ROOMS], func(): return _sip(id))
+
+
+func _drop_armor(at: Vector2) -> void:
+	_floor_thing(at, Data.MARKER, "Take the marker: blocks one hit", func():
+		if run.add_armor():
+			sfx("accept")
+			return true
+		ui.toast("You can only hold %d markers." % Data.MAX_ARMOR)
+		return false)
+
+
+func _sip(id: String) -> bool:
+	run.sip(id)
+	sfx("reload")
+	ui.toast("%s: %s for %d rooms." % [Data.DRINKS[id].name, Data.DRINKS[id].text, Data.DRINK_ROOMS], Data.pal("G4"))
+	return true
+
+
+## `use` returns whether the thing was used up.
+func _floor_thing(at: Vector2, piece: int, text: String, use: Callable) -> void:
+	var area: Rect2 = rooms[here].rect.grow(-12)
+	var t := _thing(center(_open_cell(at.clamp(area.position, area.end))), Data.piece(piece), text, Callable())
+	t.node.offset = Vector2(2, 2)
+	t.use = func():
+		if use.call():
+			_remove_thing(t)
+
+
+# --- The fountain ---
+
+## Once a stage: give it your bad luck, or toss Chips in.
+func _build_fountain() -> void:
+	var t := {"pos": Vector2(503, 130), "text": "Look into the fountain", "node": null}
+	t.use = func():
+		sfx("offer")
+		ui.fountain(func(choice_made: String):
+			ui.close()
+			if choice_made == "":
+				return
+			things.erase(t)
+			if choice_made == "give":
+				ui.toast("The water takes it. +%d Luck for the run." % run.give_misfortune(), Data.pal("N2"))
+				sfx("win")
+				return
+			_toss())
+	things.append(t)
+
+
+func _toss() -> void:
+	match run.toss():
+		"chips":
+			ui.toast("It spits back %d Chips." % Data.FOUNTAIN.chips, Data.pal("G4"))
+			sfx("win")
+		"armor":
+			ui.toast("A marker floats up. It blocks one hit.", Data.pal("G4"))
+			sfx("win")
+		"drink":
+			_sip(run.drink_id)
+		"curse":
+			ui.toast("Cursed. Your next fight has a twist and pays nothing.", Data.pal("R4"))
+			sfx("lose")
+
+
+var _bar_drink := ""  # what this shop pours
+
+
 func _build_shop() -> void:
+	_bar_drink = run.pick("shop", Data.DRINKS.keys())
 	ui.say(Data.line("shop"))
 	_stock_shop()
 
@@ -780,20 +874,27 @@ func _stock_shop() -> void:
 		if t.has("cost"):
 			_remove_thing(t)
 	var row := Vector2(240, 146)
-	_sell(row + Vector2(-96, 0), "bullets", "18 rounds", Data.SHOP.ammo, func(): run.add_ammo(18), false,
+	_sell(row + Vector2(-120, 0), "bullets", "18 rounds", Data.SHOP.ammo, func(): run.add_ammo(18), false,
 		func(): return "Your pockets are full of ammo." if run.reserve >= Data.REVOLVER.max_reserve else "")
-	_sell(row + Vector2(-48, 0), "medkit", "Heal 35 HP", Data.SHOP.heal, func(): run.heal(35), false,
+	_sell(row + Vector2(-80, 0), "medkit", "Heal 35 HP", Data.SHOP.heal, func(): run.heal(35), false,
 		func(): return "You are already at full health." if run.hp >= run.max_hp else "")
-	var x := 0
+	_sell(row + Vector2(-40, 0), "", "Marker: blocks one hit", Data.SHOP.armor, func(): run.add_armor(), false,
+		func(): return "You can only hold %d markers." % Data.MAX_ARMOR if run.armor >= Data.MAX_ARMOR else "", Data.MARKER)
+	var d: Dictionary = Data.DRINKS[_bar_drink]
+	_sell(row, "", "%s: %s, %d rooms" % [d.name, d.text, Data.DRINK_ROOMS], Data.SHOP.drink, func(): run.sip(_bar_drink), false,
+		func(): return "Finish that one first." if run.drink_id == _bar_drink and run.drink == Data.DRINK_ROOMS else "", Data.BOTTLE)
+	var x := 40
 	for id: String in run.roll_relics(2):
 		var r: Dictionary = Data.RELICS[id]
 		_sell(row + Vector2(x, 0), r.icon, "%s: %s" % [r.name, r.text], Data.SHOP.relic, func(): _take_relic(id), true)
-		x += 48
-	_sell(row + Vector2(96, 0), "tome", "Reroll the relics", Data.SHOP.reroll, func(): _stock_shop.call_deferred(), false)
+		x += 40
+	_sell(row + Vector2(120, 0), "tome", "Reroll the relics", Data.SHOP.reroll, func(): _stock_shop.call_deferred(), false)
 
 
-func _sell(pos: Vector2, icon: String, text: String, cost: int, effect: Callable, once: bool, refuse := Callable()) -> void:
-	var t := _thing(pos, Data.icon(icon), "%s  (%d Chips)" % [text, cost], Callable())
+func _sell(pos: Vector2, icon: String, text: String, cost: int, effect: Callable, once: bool, refuse := Callable(), piece := -1) -> void:
+	var t := _thing(pos, Data.icon(icon) if piece < 0 else Data.piece(piece), "%s  (%d Chips)" % [text, cost], Callable())
+	if piece >= 0:
+		t.node.offset = Vector2(2, 2)
 	t.cost = cost
 	t.use = func():
 		var no: String = refuse.call() if refuse.is_valid() else ""
@@ -881,7 +982,7 @@ func enemy_phase_two(e: Enemy) -> void:
 func inspect_offer() -> void:
 	var offer := mid_offer
 	mid_offer = {}
-	ui.wager(offer, false, func(accepted: bool):
+	ui.wager(offer, func(accepted: bool):
 		ui.close()
 		if accepted:
 			run.accept(offer)
@@ -945,6 +1046,9 @@ func _physics_process(delta: float) -> void:
 	_shake = move_toward(_shake, 0.0, delta * 20.0)
 	pain = move_toward(pain, 0.0, delta * 2.5)
 	grim.set_shader_parameter("pain", pain)
+	_dark = move_toward(_dark, 1.0 if run.twist == "dark" else 0.0, delta * 2.0)
+	grim.set_shader_parameter("dark", _dark)
+	grim.set_shader_parameter("eye", (player.position - camera.position + Vector2(240, 130)).round())
 	grim.set_shader_parameter("dread", 1.0 - smoothstep(0.1, 0.6, float(run.hp) / run.max_hp))
 	_cam = _cam.lerp(_camera_target(), 1.0 - exp(-8.0 * delta))
 	camera.position = _cam.round()  # whole pixels, so the room never shimmers against the HUD

@@ -18,6 +18,8 @@ func _init() -> void:
 	ammo()
 	wagers()
 	pot()
+	twists()
+	drinks_and_fountain()
 	stages()
 	relics_and_odds()
 	saves()
@@ -74,24 +76,22 @@ func ammo() -> void:
 func wagers() -> void:
 	var r := RunState.create("wager")
 	r.chips = 100
-	var o := r.make_offer("danger")
+	var o := r.make_offer("boss")
 	ok(r.accept(o) and r.chips == 100 - o.stake, "accepting takes the stake")
 	ok(not r.accept(o) and r.chips == 100 - o.stake, "an offer cannot be accepted twice")
 	ok(r.wager_event("clear")[0][1] and r.chips == 100 - o.stake + o.payout and r.streak == 1, "win pays once and builds streak")
 	ok(r.wager_event("clear").is_empty(), "a settled wager cannot settle again")
-	var hits := {"title": "t", "tier": "high", "cond": "hits", "limit": 2, "hits": 0, "stake": 10, "payout": 30, "open": true, "curse": 1}
+	var hits := {"title": "t", "tier": "high", "cond": "hits", "limit": 2, "hits": 0, "stake": 10, "payout": 30, "open": true}
 	r.streak = 6
 	r.accept(hits)
 	ok(r.wager_event("hit").is_empty() and r.wager_event("hit").is_empty(), "hits within the limit are fine")
-	ok(r.wager_event("hit") == [[hits, false]] and r.streak == 0 and r.curses == 1, "one hit too many loses, resets streak and curses")
+	ok(r.wager_event("hit") == [[hits, false]] and r.streak == 0 and r.misfortune == 1, "one hit too many loses, resets streak and counts as misfortune")
 	r.accept({"tier": "low", "cond": "time", "secs": 1.0, "left": 1.0, "stake": 5, "payout": 9, "open": true})
 	ok(r.wager_tick(0.5).is_empty() and not r.wager_tick(0.6)[0][1], "time runs out")
-	r.accept({"tier": "low", "cond": "dash", "stake": 5, "payout": 9, "open": true})
-	ok(not r.wager_event("dash")[0][1], "dashing breaks a no-dash wager")
 	r.accept({"tier": "medium", "cond": "elite", "secs": 9.0, "left": 9.0, "stake": 5, "payout": 9, "open": true})
 	ok(r.wager_event("elite_dead")[0][1], "killing the elite wins the bounty")
 	r.chips = 0
-	ok(r.make_offer("danger").is_empty(), "no offer when broke")
+	ok(r.make_offer("boss").is_empty(), "no offer when broke")
 	ok(not r.spend(1) and not r.spend(-5) and r.chips == 0, "Chips never go negative and cannot be minted by spending")
 	for tier in ["low", "medium", "high", "all_in"]:
 		for s in 12:
@@ -100,20 +100,15 @@ func wagers() -> void:
 	r.chips = 99999
 	r.streak = 9
 	for i in 60:
-		var big := r.make_offer("room")
+		var big := r.make_offer(["room", "boss", "elite"][i % 3])
 		ok(big.stake <= (Data.ALL_IN_LIMIT if big.id == "all_in" else Data.TABLE_LIMIT), "table limit holds")
 	r.streak = 3
 	ok(r.payout_mult() == 1.25, "streak 3 raises payouts")
 	r.chips = 100
 	r.streak = 4
-	var ids := {}
-	for i in 60:
-		ids[r.make_offer("room").id] = true
-	ok(not ids.has("all_in"), "All In is locked below streak 5")
+	ok(r.make_offer("room").is_empty(), "All In is locked below streak 5")
 	r.streak = 5
-	for i in 60:
-		ids[r.make_offer("room").id] = true
-	ok(ids.has("all_in"), "All In unlocks at streak 5")
+	ok(r.make_offer("room").id == "all_in", "All In unlocks at streak 5")
 
 
 func pot() -> void:
@@ -143,15 +138,100 @@ func pot() -> void:
 	ok(r.bank() == 20, "walking out on a ride pays the half you had")
 	r.fight_won(20)
 	r.hp = 0
-	ok(r.get_up() and r.pot == 0 and r.hp == r.max_hp / 2 and r.chips == chips + 65, "a fall costs the pot and some health, never your Chips")
+	ok(r.get_up() and r.pot == 0 and r.hp == int(r.max_hp * 0.35) and r.chips == chips + 65, "a fall costs the pot and some health, never your Chips")
 	r.hp = 0
 	ok(not r.get_up() and r.hp == 0, "the second fall ends it")
 	r.start_stage(r.map.size() - 1)
-	ok(r.pot == Data.POT.house, "the House starts the pot for a boss")
+	ok(r.pot == Data.POT.Boss, "the House starts the pot for a boss")
 	r.start_stage(1)
 	ok(r.pot == 0 and r.path == [0, r.map.size() - 1, 1], "a pot never follows you into another stage")
+	r.map[2].type = "Danger"
+	r.start_stage(2)
+	ok(r.pot == Data.POT.Danger and r.twist != "", "a Danger stage starts with a pot and a twist")
 	for t in r.path:
 		ok(not r.to_dict().has("pot"), "the pot is not saved")
+
+
+## A ride is a bet: winning and losing one count like any other, and three relics work on it.
+func twists() -> void:
+	var r := RunState.create("ride")
+	r.start_stage(0)
+	r.fight_won(20)
+	r.next_twist = "no_dash"
+	r.streak = 2
+	r.let_it_ride()
+	r.fight_won(0)
+	ok(r.streak == 3 and r.pot == 40, "a won ride builds the streak")
+	r.relics = ["insurance"]
+	r.let_it_ride()
+	var chips := r.chips
+	r.hp = 0
+	ok(r.get_up() and r.streak == 1 and r.misfortune == 1 and r.chips == chips + 20, "a lost ride halves the streak, adds misfortune, and Insurance pays half of what was staked")
+	r.fight_won(10)
+	r.relics = ["blood_dividend"]
+	r.hp = 5
+	r.let_it_ride()
+	ok(r.pot == 30 and r.pot_value() == 10 and r.hp == 1, "Blood Dividend triples the pot for health")
+	r.relics = []
+	ok(r.bank() == 10, "and walking out still pays only what was there")
+	r.fight_won(10)
+	r.cylinder = ["red", "red", "red"]
+	r.reserve = 20
+	r.next_twist = "bad_round"
+	r.let_it_ride()
+	ok(r.cylinder.count("skull") == 1, "one bad round goes in")
+	r.reload()
+	ok(r.cylinder.size() == 6 and r.cylinder.count("skull") == 1 and r.reserve == 16, "a reload tosses it and hides another")
+	r.fight_won(0)
+	ok(not "skull" in r.cylinder and r.cylinder.size() == 5 and r.reserve == 17, "and it leaves with the twist")
+	for t in Data.TWISTS:
+		ok(("Next: %s." % Data.TWISTS[t].name).length() <= 21 and Data.TWISTS[t].text.length() <= 21, "%s fits beside the circles" % t)
+
+
+func drinks_and_fountain() -> void:
+	var r := RunState.create("bar")
+	r.start_stage(0)
+	r.sip("whiskey")
+	ok(is_equal_approx(r.damage_mult(), 1.3), "whiskey hits harder")
+	r.sip("champagne")
+	ok(r.damage_mult() == 1.0 and r.luck() == Data.PLAYER.luck + 15, "a new drink replaces the old")
+	for i in Data.DRINK_ROOMS:
+		ok(r.drink_id == "champagne", "a drink lasts its rooms")
+		r.fight_won(0)
+	ok(r.drink_id == "" and r.drink == 0 and r.luck() == Data.PLAYER.luck, "and then wears off")
+	ok(r.add_armor() and r.add_armor() and not r.add_armor() and r.armor == 2, "two markers at most")
+	for i in 5:
+		r.record_loss("low", 0)
+	ok(r.misfortune == 3 and r.give_misfortune() == 15 and r.luck() == Data.PLAYER.luck + 15 and r.misfortune == 0, "the fountain trades misfortune for Luck, up to three")
+	r.chips = 19
+	ok(r.toss() == "" and r.chips == 19, "no toss without the Chips")
+	var got := {}
+	for i in 4000:
+		r.chips = 20
+		r.armor = 0
+		r.cursed = false
+		var what := r.toss()
+		got[what] = got.get(what, 0) + 1
+		ok(r.chips == (60 if what == "chips" else 0) and r.armor == int(what == "armor") and r.cursed == (what == "curse"), "a toss costs 20 and gives what it says: " + what)
+	for what in Data.FOUNTAIN.odds:
+		ok(absf(got[what] / 40.0 - Data.FOUNTAIN.odds[what]) < 3.0, "the fountain's shown odds are real: " + what)
+	r.armor = 2
+	for i in 60:
+		r.chips = 20
+		ok(r.toss() != "armor" and r.armor == 2, "a marker you cannot hold turns into Chips")
+	r.pot = 0
+	r.cursed = true
+	ok(RunState.from_dict(r.to_dict()).cursed, "a curse is saved")
+	r.start_fight()
+	ok(r.twist != "" and r.fight_won(15) == 0 and r.pot == 0 and not r.cursed and r.twist == "", "a curse twists one fight, which pays nothing, and is gone")
+	r.start_fight()
+	ok(r.twist == "" and r.fight_won(15) == 15, "the next one is normal")
+	r.node = r.map.size() - 1
+	for i in 60:
+		r.cursed = true
+		r.twist = ""
+		r.start_fight()
+		ok(r.twist != "crowd", "there is only one boss")
 
 
 ## Every room of every layout can be walked to, on every floor, and nothing important sits in the furniture.
@@ -177,6 +257,9 @@ func stages() -> void:
 			var spots := [g.plan.exit, g.plan.start]
 			if g.plan.has("chest"):
 				spots.append(g.plan.chest + Vector2(17, 38))
+			for t in g.things:
+				spots.append(t.pos + Vector2(0, 8))
+				ok(t.pos.distance_to(g.center(g._open_cell(t.pos + Vector2(0, 8)))) < 22.0, "%s: %s is within reach" % [type, t.text])
 			for id in g.rooms:
 				var r: Dictionary = g.rooms[id]
 				spots.append(r.rect.position + r.rect.size * Vector2(0.5, 0.9))
@@ -188,6 +271,16 @@ func stages() -> void:
 			for p: Vector2 in spots:
 				var path := g._paths.get_id_path(g._open_cell(g.plan.start), g._open_cell(p))
 				ok(not path.is_empty() and g.center(path[-1]).distance_to(p) < 24.0, "%s floor %d: %s can be reached" % [type, depth, p])
+	g.run.armor = Data.MAX_ARMOR
+	g.things.clear()
+	g._drop_drink(Vector2(240, 130))
+	g._drop_armor(Vector2(300, 130))
+	for t in g.things.duplicate():
+		t.use.call()
+	ok(g.run.drink == Data.DRINK_ROOMS and g.things.size() == 1, "a drink on the floor is used up; a marker you cannot hold stays")
+	g.run.armor = 0
+	g.things[0].use.call()
+	ok(g.run.armor == 1 and g.things.is_empty(), "and can be taken later, once")
 	g.ui._toasts.free()
 	g.ui._speech.free()
 	g.free()
@@ -198,9 +291,9 @@ func relics_and_odds() -> void:
 	var base := r.odds(0.5)
 	ok(is_equal_approx(base.final, base.base + base.luck), "shown odds add up")
 	ok(r.odds(5.0).final == 0.95 and r.odds(-5.0).final == 0.05, "odds are clamped")
-	r.curses = 99
+	r.luck_bonus = -99
 	ok(r.luck() == 0, "luck floors at 0")
-	r.curses = 0
+	r.luck_bonus = 0
 	r.relics = ["dead_mans_hand"]
 	r.hp = 20
 	ok(r.luck() == 35 and r.damage_mult() == 1.4, "Dead Man's Hand works at low HP")
@@ -215,7 +308,7 @@ func relics_and_odds() -> void:
 	r.hp = 5
 	r.chips = 50
 	r.streak = 0
-	r.accept(r.make_offer("danger"))
+	r.accept(r.make_offer("boss"))
 	ok(r.hp == 1 and r.payout_mult() == 1.5, "Blood Dividend costs HP but never kills")
 	r.relics = ["marked_chamber"]
 	r.cylinder = []
@@ -278,8 +371,9 @@ func old_saves() -> void:
 		r.depth = 2
 		r.rng("loot").randf()
 		var d := r.to_dict()
-		for f in ["path", "armor", "drink"]:
+		for f in ["path", "armor", "drink", "drink_id", "luck_bonus", "misfortune", "cursed"]:
 			d.erase(f)
+		d.curses = 2
 		d.map = []
 		for i in 80:
 			d.map.append({"type": "Normal", "row": i / 4, "next": [mini(i + 4, 80)]})
@@ -291,10 +385,23 @@ func old_saves() -> void:
 		f.close()
 		ok(Save.load_all() != "" and Save.meta.soul == meta.soul, "an old save says what changed and keeps its Soul Chips")
 		var back := RunState.from_dict(Save.run)
-		ok(back != null and back.id == r.id and back.chips == 321 and back.hp == 44 and back.depth == 2 and back.relics == ["insurance"], "an old run keeps everything carried")
+		ok(back != null and back.id == r.id and back.chips == 321 and back.hp == 44 and back.depth == 2 and back.relics == ["insurance"] and back.luck_bonus == -10, "an old run keeps everything carried")
 		ok(back.map.size() == Data.MAP_COLS * Data.MAP_ROWS + 1 and not back.reachable().is_empty() or node == 80 and back.map[back.node].type == "Boss", "and stands on the new map")
 		ok(node < 0 and back.node == -1 or node >= 0 and back.cages_passed() >= mini(2 * 4 + 3, 2 * 4 + (node / 4 + 1) / 5), "with the cages it had passed")
 		ok(back.rng("loot").randf() == r.rng("loot").randf(), "and the same luck ahead")
+	var r := RunState.create("two")
+	r.offers = {0: {"id": "cement_shoes"}}
+	var d := r.to_dict()
+	for f in ["drink_id", "luck_bonus", "misfortune", "cursed"]:
+		d.erase(f)
+	d.curses = 1
+	var f := FileAccess.open(Save.path, FileAccess.WRITE)
+	f.store_32(0x47424554)
+	f.store_var({"version": 2, "meta": meta, "run": d})
+	f.close()
+	Save.load_all()
+	var back := RunState.from_dict(Save.run)
+	ok(back != null and back.map == r.map and back.luck_bonus == -5 and back.offers.is_empty(), "a version 2 run carries on where it was")
 	Save.meta = meta
 
 
@@ -362,7 +469,7 @@ func content() -> void:
 		ok(Data.ROOMS[t].info.size() == 2 and (t == "Boss" or GameUI.CHIP.has(t)), "map entry " + t)
 	var ids := {}
 	for w in Data.WAGERS:
-		ok(not ids.has(w.id) and w.cond in ["hits", "time", "dash", "elite"] and w.mult > 1.0, "wager " + w.id)
+		ok(not ids.has(w.id) and w.cond in ["hits", "elite"] and w.mult > 1.0, "wager " + w.id)
 		ids[w.id] = true
 
 
